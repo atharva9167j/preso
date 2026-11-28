@@ -104,6 +104,10 @@ Distributed under the MIT License. See `LICENSE` for more information.
 
 ---
 
+GrowthX Off Campus Code: 6ECW8D
+
+---
+
 <p align="center">
   Developed with ❤️ by Atharva Jagtap
 </p>
