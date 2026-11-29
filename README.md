@@ -1,152 +1,185 @@
-# Preso AI — The Sovereign AI Presentation Architect
-### *Architecting Narrative Aesthetics, Instantly.*
-
 <div align="center">
-  <img src="./assets/logo_transparent.png" alt="Preso AI Logo" width="180px">
-  <br>
-  <strong>A premium, client-side first presentation platform that transforms raw ideas, texts, and documents into high-fidelity, designer-grade slide decks in seconds.</strong>
+  <img src="./assets/logo_transparent.png" alt="Preso AI Logo" width="160" />
+
+  <h1>Preso AI</h1>
+  <p>
+    <strong>Local-first, BYOK AI presentation architect with an absolute-positioned vector canvas.</strong>
+  </p>
+  <p>
+    Transform prompts, raw notes, documents, and PPTX templates into editable, designer-grade slide decks — directly in your browser with zero server storage and zero telemetry.
+  </p>
+
+  <p>
+    <a href="https://github.com/atharva9167j/preso/stargazers">
+      <img src="https://img.shields.io/github/stars/atharva9167j/preso?style=for-the-badge&color=A68B5B&labelColor=1F1F1F" alt="GitHub Stars" />
+    </a>
+    <a href="./LICENSE">
+      <img src="https://img.shields.io/badge/License-MIT-A68B5B?style=for-the-badge&labelColor=1F1F1F" alt="MIT License" />
+    </a>
+    <a href="https://react.dev/">
+      <img src="https://img.shields.io/badge/React-19-A68B5B?style=for-the-badge&logo=react&logoColor=white&labelColor=1F1F1F" alt="React 19" />
+    </a>
+    <a href="https://www.typescriptlang.org/">
+      <img src="https://img.shields.io/badge/TypeScript-5.8-A68B5B?style=for-the-badge&logo=typescript&logoColor=white&labelColor=1F1F1F" alt="TypeScript" />
+    </a>
+    <a href="./CONTRIBUTING.md">
+      <img src="https://img.shields.io/badge/PRs-Welcome-A68B5B?style=for-the-badge&labelColor=1F1F1F" alt="PRs Welcome" />
+    </a>
+  </p>
+
+  <p>
+    <a href="#features">Features</a> •
+    <a href="#showcase">Showcase</a> •
+    <a href="#quick-start">Quick Start</a> •
+    <a href="#architecture">Architecture</a> •
+    <a href="#contributing">Contributing</a> •
+    <a href="#license">License</a>
+  </p>
 </div>
 
 ---
 
-## 💼 Business & Brand Identity
+<div align="center">
+  <img src="./assets/pageShot1.jpeg" alt="Preso AI Studio Preview" width="100%" />
+</div>
 
-### The Brand Statement
-**Preso AI** is an institutional-grade, zero-trust presentation engineering platform. It is built for consultants, executives, and creators who require bespoke visual storytelling without the data compliance risks, template rigidity, or steep subscription fees of modern AI slide wrappers.
+## Why Preso AI?
 
-### Core Philosophy
-Legacy slide software forces users into generic templates, while modern AI platforms (like Gamma and Tome) hold user data hostage in cloud databases and charge high markups for API calls. Preso AI changes the paradigm by combining **Absolute Creative Freedom** (an absolute-positioned vector canvas) with **Absolute Privacy** (a local-first, zero-server data model).
+Most AI slide tools lock your presentations in proprietary cloud databases, force rigid block-grid layouts, and charge recurring SaaS markups for API calls.
 
----
+**Preso AI** takes a different approach:
 
-## 🎯 The Problems Preso AI Solves
-
-| Problem in Legacy/Modern Slide Builders | The Preso AI Solution | Business Impact |
+| | Preso AI | Cloud Slide Wrappers |
 | :--- | :--- | :--- |
-| **Data Privacy & Compliance Violations**<br>Competitors store drafts on third-party cloud servers. | **Zero-Trust Local Storage**<br>Decks are saved in the client's native browser `IndexedDB`. Data never touches a Preso server. | 100% compliance with strict corporate data protection regulations (GDPR, HIPAA, SOC2). |
-| **Rigid Layout Engines**<br>Gamma/Tome lock layouts into strict, boxy grids that are hard to fine-tune. | **Absolute Vector Studio**<br>Powered by `react-moveable`. Users can drag, resize, rotate, and style every element with design-tool precision. | Designers and presenters can customize layouts without boundary locks. |
-| **High Subscription Markups**<br>Gamma/Tome charge up to $20/month for wrapper calls to AI APIs. | **Bring Your Own Key (BYOK)**<br>Connect directly to Google Gemini via your personal API Key. Paying only for raw token usage. | Reduces SaaS overhead expenses for enterprises and professionals to practically $0/month. |
-| **Monotonous Design Outputs**<br>Standard slide builders produce uniform, predictable templates. | **Contextual Aesthetic Synthesis**<br>AI analyzes content semantics to select matching luxury themes, colors, and layouts. | Audience engagement increases through premium, tailored, non-templated slide visuals. |
+| **Data & Privacy** | **100% Local-First (`IndexedDB`)** — decks never leave your browser | Stored on third-party servers |
+| **Telemetry** | **Zero** — no analytics, no fingerprinting, no tracking | Usage & behavioral tracking |
+| **API & Cost** | **BYOK (Bring Your Own Key)** — direct to Google Gemini | Monthly subscription markups |
+| **Canvas Engine** | **Absolute Vector Canvas** (`react-moveable`) — drag, resize, rotate freely | Rigid flexbox/grid blocks |
+| **Exports** | **PPTX, PDF, HTML, PNG, `.presotx`** — unrestricted | Watermarked or paywalled |
 
 ---
 
-## 📊 Market Research & Competitive Intelligence
+## Features
 
-To understand Preso AI's positioning, we must evaluate it against the dominant players in the AI presentation market: **Gamma**, **Tome**, and **MS PowerPoint (Copilot)**.
-
-### Comparative Matrix
-
-| Feature / Dimension | **Preso AI** 💙 | **Gamma** | **Tome** | **MS PowerPoint (Copilot)** |
-| :--- | :--- | :--- | :--- | :--- |
-| **Hosting Model** | **Local-First (IndexedDB)** | Cloud-Hosted | Cloud-Hosted | Desktop/Cloud Hybrid |
-| **Privacy Compliance** | **Sovereign** (No external database) | Restricted (Stored in Gamma db) | Restricted (Stored in Tome db) | Restricted (Enterprise Cloud) |
-| **Cost Model** | **Free (BYOK API)** | Subscription ($15–$20/mo) | Subscription ($8–$20/mo) | Office 365 + Copilot ($30/mo) |
-| **Layout Mode** | **Absolute Canvas (Design-style)** | Flexbox Grid Block (Rigid) | Grid Block (Rigid) | Absolute Canvas (Manual) |
-| **Aesthetics** | Luxury / Minimalist Custom | Modern SaaS Default | Dark Mode Minimalist | Legacy Enterprise |
-| **Offline Editing** | **Native** (Runs in-browser offline) | No (Cloud required) | No (Cloud required) | Yes (Desktop App) |
-| **AI Integration** | Direct Gemini API (BYOK) | Proprietary Credits | Proprietary Credits | Microsoft Azure AI |
-
-### Why Preso AI is Better Than Gamma
-1. **Unconstrained Layout Control**: Gamma uses a block-based system similar to Notion. While this makes typing easy, it prevents users from overlapping text, rotating titles, or custom-positioning images. Preso AI provides an open vector canvas—similar to Figma—giving you total control over positioning.
-2. **True Corporate Security**: Large enterprises restrict employees from pasting sensitive strategies or product data into Gamma due to data storage concerns. Preso AI runs client-side. The data stays in the browser. 
-3. **No Artificial Tollbooths**: Gamma limits exports, PDF generation, and templates behind credit walls. Preso AI allows unlimited generation, exports to PDF, HTML, and PPTX without billing markups.
+- **Multi-Source Intake Engine**
+  - **Prompt-to-Deck**: Generate structured outlines and full visual slides from a topic prompt.
+  - **Text-to-Deck**: Distill long articles, meeting notes, or transcripts into clear slide narratives.
+  - **Doc-to-Deck & Outline Import**: Parse uploaded documents or paste structured slide outlines directly.
+  - **PPTX Template Import**: Convert existing `.pptx` templates into HTML slides and remix them with AI.
+- **Architectural Vector Canvas**
+  - Free-form absolute positioning powered by `react-moveable` (drag, resize, rotate, multi-select, layer ordering).
+  - Inline rich-text formatting, context menus, undo/redo history, and precision HEX color editing.
+  - AI **Element Remix**, **Slide Remix**, **Theme Restyling**, and **AI Add Slide** directly in the editor.
+- **Cinematic Animations & Transitions**
+  - Built-in slide transitions and per-element entrance/emphasis animations with dedicated timeline controls and presentation mode.
+- **Portable Projects & Universal Exports**
+  - Save and share self-contained `.presotx` project archives (including serialized image assets).
+  - Export decks to **PowerPoint (`.pptx`)**, **PDF**, **standalone offline HTML**, or **images**.
 
 ---
 
-## 💎 Features That Stand Out
+## Showcase
 
-*   **🚀 Multi-Source Intake Engine**:
-    *   **Prompt-to-Deck**: Generates structured outlines and slides from simple commands.
-    *   **Text-to-Deck**: Synthesizes long articles, transcripts, or unformatted meeting minutes into slides.
-    *   **Doc-to-Deck**: Parses imported document files directly into slide sequences.
-*   **🎨 Dynamic Design System**:
-    *   Features curated designer themes (Luxury Canvas, Modern Executive, Cyberpunk, Minimalist Editorial) built into standard CSS custom properties.
-    *   Uses dynamic color mapping to generate palette combinations based on slide context.
-    *   **Architectural Vector Canvas**:
-        *   Includes a slide editing canvas with multi-element select, align, drag, resize, rotate, crop, and layer sorting capabilities.
-        *   Floating contextual toolbar allows inline editing, formatting, and AI rewriting.
+<div align="center">
+  <table>
+    <tr>
+      <td width="50%"><img src="./assets/slideDemo1.jpeg" alt="Generated Slide Example 1" /></td>
+      <td width="50%"><img src="./assets/slideDemo2.jpeg" alt="Generated Slide Example 2" /></td>
+    </tr>
+    <tr>
+      <td width="50%"><img src="./assets/slideDemo3.png" alt="Generated Slide Example 3" /></td>
+      <td width="50%"><img src="./assets/slideDemo4.png" alt="Generated Slide Example 4" /></td>
+    </tr>
+  </table>
+</div>
 
 ---
 
-## 🛠️ Technical Architecture
+## Quick Start
+
+### Prerequisites
+- **Node.js** `v18+`
+- **pnpm** (recommended) or `npm`
+- A **Google AI Studio API Key** ([Get a free key](https://aistudio.google.com/app/apikey))
+
+### Installation
+
+1. **Clone the repository**
+   ```bash
+   git clone https://github.com/atharva9167j/preso.git
+   cd preso
+   ```
+
+2. **Install dependencies**
+   ```bash
+   pnpm install
+   ```
+
+3. **Start the development server**
+   ```bash
+   pnpm run dev
+   ```
+
+4. **Configure your API key**
+   - Open the app in your browser (`http://localhost:3000`), click your profile avatar → **API Settings**, and paste your Google Gemini API key (stored locally in `IndexedDB`).
+   - *(Optional for self-hosting)* Copy `.env.example` to `.env.local` to provide default environment keys:
+     ```env
+     GEMINI_API_KEY=
+     VITE_POLLINATIONS_PUBLIC_API_KEY=
+     VITE_PEXELS_API_KEY=
+     ```
+
+### Available Scripts
+
+| Command | Description |
+| :--- | :--- |
+| `pnpm run dev` | Start Vite development server on port `3000` |
+| `pnpm run build` | Build production bundle into `dist/` |
+| `pnpm run preview` | Preview the production build locally |
+| `npx tsc --noEmit` | Run TypeScript type-checking |
+
+---
+
+## Architecture
 
 ```mermaid
 graph TD
-    A[User Prompt / File / Text] --> B[AI Parser & Structure Generator]
-    B -->|Query API| C[Google Gemini API client-side]
-    C -->|JSON Outlines| D[Theme & Palette Synthesizer]
-    D -->|HTML/CSS Elements| E[Local State Engine]
-    E -->|Offline Write| F[IndexedDB Local Storage]
-    E -->|Render Stage| G[Absolute Positioning Vector Canvas]
-    G -->|Interactive UI| H[Browser Screen]
-    G -->|Export Engines| I[PDF / PPTX / HTML Outputs]
+    A[Prompt / Text / Document / PPTX] --> B[Generator Pipeline]
+    B -->|Direct Browser Call| C[Google Gemini API - BYOK]
+    C -->|Structured Outline & HTML| D[Theme & Palette Engine]
+    D --> E[IndexedDB Local Storage]
+    E --> F[Absolute Vector Canvas - react-moveable]
+    F --> G[Presentation Mode & Animations]
+    F --> H[Export Engines: PPTX / PDF / HTML / .presotx]
 ```
 
-### Key Technologies
-*   **Frontend Studio**: React 19 + TypeScript + Vite.
-*   **Styling System**: Tailwind CSS v4.0.
-*   **Core Editor Engine**: `react-moveable` for advanced transformation matrices, bounding box controls, and multi-selection.
-*   **Local Persistence**: Native `IndexedDB` handled via lightweight indexed services.
-*   **Exports**: `pptxgenjs` (PPTX), `html2canvas` & `jspdf` (PDF), and standalone offline HTML templates.
+### Tech Stack
+- **Core**: React 19, TypeScript 5.8, Vite 6, React Router 7
+- **Styling & Motion**: Tailwind CSS v4, `ogl`, `three`, `lucide-react`
+- **Canvas & Editor**: `react-moveable`, `dompurify`
+- **AI & Media**: `@google/genai`, Pollinations.ai, Pexels API
+- **Import / Export**: `dom-to-pptx`, `@jvmr/pptx-to-html`, `html-to-image`, `jspdf`
 
 ---
 
-## 🚀 Developer Getting Started Guide
+## Privacy & Security
 
-### Prerequisites
-*   Node.js v18 or newer.
-*   A package manager like `pnpm` (recommended) or `npm`.
-*   A **Google AI Studio API Key** (to access Gemini) — [Get it here](https://aistudio.google.com/app/apikey).
-
-### Installation & Launch
-
-1.  **Clone the Repository**
-    ```bash
-    git clone https://github.com/atharva9167j/preso.git
-    cd preso
-    ```
-
-2.  **Install Dependencies**
-    ```bash
-    pnpm install
-    ```
-
-3.  **Configure Environment Variables (Optional)**
-    You can configure your Gemini API key directly in the in-app **API Settings** UI, or create a `.env.local` file from `.env.example`:
-    ```env
-    VITE_POLLINATIONS_PUBLIC_API_KEY=optional_pollinations_api_key
-    VITE_PEXELS_API_KEY=optional_pexels_stock_photo_api_key
-    ```
-
-4.  **Start Development Server**
-    ```bash
-    pnpm run dev
-    ```
-
-5.  **Build Production Assets**
-    ```bash
-    pnpm run build
-    ```
+- **Zero Server Storage**: All decks, custom themes, and API keys live exclusively in your browser's `IndexedDB`.
+- **Zero Telemetry**: No analytics scripts, no fingerprinting, and no automatic crash-reporting endpoints.
+- **XSS Sanitization**: Generated and edited HTML is sanitized with `DOMPurify` before rendering.
 
 ---
 
-## 🔒 Security, Integrity & Trust Model
+## Contributing
 
-Preso AI operates on a **zero-trust** architecture:
-*   We do not use tracking or analytical cookies to build user profiles.
-*   API keys are saved inside your local browser context using standard web cryptography. They are never sent to external servers other than directly to the Google Gemini endpoint.
-*   All presentations can be edited fully offline once the application bundle is loaded.
+Contributions, bug reports, and feature ideas are welcome! Please read [CONTRIBUTING.md](./CONTRIBUTING.md) before opening a pull request.
 
 ---
 
-## 🤝 Contributing
-Contributions are welcome! Please see [CONTRIBUTING.md](./CONTRIBUTING.md) for setup instructions and PR guidelines.
+## License
 
-## 📜 License
-Distributed under the MIT License. See [LICENSE](./LICENSE) for more details.
+Distributed under the **MIT License**. See [LICENSE](./LICENSE) for details.
 
----
-
-<p align="center">
-  Crafted with care & dedication by <strong>Atharva Jagtap</strong>.
-</p>
+<div align="center">
+  <sub>Built with care by <a href="https://github.com/atharva9167j">Atharva Jagtap</a> and contributors.</sub>
+</div>
