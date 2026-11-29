@@ -1,5 +1,5 @@
 // File: services/export/helpers.ts
-import { THEMES } from '../../themes';
+import { Theme } from '../../types';
 
 export const sanitizeFilename = (filename: string): string => {
   return filename
@@ -9,8 +9,8 @@ export const sanitizeFilename = (filename: string): string => {
     .substring(0, 50);
 };
 
-export const getThemeStyles = (themeId: string) => {
-  const theme = THEMES.find(t => t.id === themeId) || THEMES[0];
+export const getThemeStyles = (themeId: string, allThemes: Theme[]) => {
+  const theme = allThemes.find(t => t.id === themeId) ?? allThemes[0];
   return theme;
 };
 

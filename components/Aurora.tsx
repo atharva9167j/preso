@@ -130,11 +130,20 @@ export default function Aurora(props: AuroraProps) {
     const ctn = ctnDom.current;
     if (!ctn) return;
 
-    const renderer = new Renderer({
-      alpha: true,
-      premultipliedAlpha: false,
-      antialias: true
-    });
+    let renderer;
+    try {
+      renderer = new Renderer({
+        alpha: true,
+        premultipliedAlpha: false,
+        antialias: true
+      });
+      if (!renderer.gl) {
+        throw new Error("WebGL context not available");
+      }
+    } catch (e) {
+      console.warn("Aurora: WebGL context creation failed.", e);
+      return;
+    }
     const gl = renderer.gl;
     gl.clearColor(0, 0, 0, 0);
     gl.enable(gl.BLEND);

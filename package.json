@@ -1,7 +1,13 @@
 {
   "name": "preso",
-  "private": true,
-  "version": "0.0.0",
+  "private": false,
+  "version": "2.3.0",
+  "license": "MIT",
+  "description": "Local-first, BYOK AI presentation builder with an absolute-positioned vector canvas and PPTX/PDF/HTML export.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/atharva9167j/preso.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,23 +15,28 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@google/genai": "^1.30.0",
-    "dom-to-pptx": "^1.0.7",
+    "@google/genai": "^1.52.0",
+    "@jvmr/pptx-to-html": "^1.0.1",
+    "dom-to-pptx": "^2.1.1",
+    "dompurify": "^3.4.11",
+    "html-to-image": "^1.11.13",
     "jspdf": "^3.0.4",
     "lucide-react": "^0.555.0",
     "ogl": "^1.0.11",
-    "react": "^19.2.0",
-    "react-beautiful-dnd": "^13.1.1",
-    "react-dom": "^19.2.0",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
     "react-moveable": "0.55.0",
-    "react-router-dom": "^7.10.1",
+    "react-router-dom": "^7.18.0",
     "three": "^0.167.1"
   },
   "devDependencies": {
-    "@types/node": "^22.14.0",
+    "@tailwindcss/vite": "^4.3.1",
+    "@types/node": "^22.20.0",
+    "@types/react": "^19.2.17",
     "@types/react-beautiful-dnd": "^13.1.8",
-    "@vitejs/plugin-react": "^5.0.0",
-    "typescript": "~5.8.2",
-    "vite": "^6.2.0"
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.2.0",
+    "typescript": "~5.8.3",
+    "vite": "^6.4.3"
   }
 }

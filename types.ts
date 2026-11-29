@@ -1,10 +1,13 @@
 export interface OutlineItem {
   id: string;
   title: string;
-  points: string[]; // Key bullets/content ideas for this slide
+  content: string; // The text content/bullets for the slide
+  notes: string;   // Per-slide context/data for the generator
 }
 
-export type InputMode = 'prompt' | 'text' | 'document';
+export type InputMode = 'prompt' | 'text' | 'document' | 'template' | 'import';
+
+export type AnimationMode = 'none' | 'animations' | 'transitions' | 'both';
 
 export interface GenerationState {
   mode: InputMode;
@@ -48,6 +51,7 @@ export interface Theme {
   colors: string[];
   html?: string;
   prompt: string;
+  updatedAt?: number;
   example?: {
     slides: Slide[];
   };

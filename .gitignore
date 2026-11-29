@@ -11,11 +11,14 @@ node_modules
 dist
 dist-ssr
 *.local
+raw
+tmp
 
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
 .idea
+.agent
 .DS_Store
 *.suo
 *.ntvs*
@@ -23,3 +26,4 @@ dist-ssr
 *.sln
 *.sw?
 code_context.txt
+featured

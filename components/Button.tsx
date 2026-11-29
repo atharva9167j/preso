@@ -6,22 +6,22 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   isLoading?: boolean;
 }
 
-export const Button: React.FC<ButtonProps> = ({ 
-  children, 
-  variant = 'primary', 
-  size = 'md', 
-  isLoading, 
-  className = '', 
+export const Button: React.FC<ButtonProps> = ({
+  children,
+  variant = 'primary',
+  size = 'md',
+  isLoading,
+  className = '',
   disabled,
-  ...props 
+  ...props
 }) => {
-  const baseStyles = "inline-flex items-center justify-center rounded-lg font-medium transition-all focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed";
-  
+  const baseStyles = "inline-flex items-center justify-center rounded-xl font-medium transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed uppercase tracking-widest text-[0.7rem]";
+
   const variants = {
-    primary: "bg-indigo-600 text-white hover:bg-indigo-700 focus:ring-indigo-500 shadow-sm",
-    secondary: "bg-slate-800 text-white hover:bg-slate-900 focus:ring-slate-700 shadow-sm",
-    outline: "border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 focus:ring-indigo-500",
-    ghost: "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+    primary: "bg-luxury-accent text-white hover:bg-luxury-accent/90 focus:ring-luxury-accent shadow-md hover:shadow-lg active:scale-95",
+    secondary: "bg-luxury-ink text-white hover:bg-black focus:ring-luxury-ink shadow-md active:scale-95",
+    outline: "border border-luxury-accent/30 text-luxury-accent bg-transparent hover:bg-luxury-accent/5 focus:ring-luxury-accent",
+    ghost: "text-luxury-umber hover:bg-luxury-accent/5 hover:text-luxury-accent",
   };
 
   const sizes = {
@@ -42,7 +42,7 @@ export const Button: React.FC<ButtonProps> = ({
           <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
         </svg>
       )}
-      {children}
+      <span>{children}</span>
     </button>
   );
 };

@@ -1,6 +1,6 @@
 // File: components/Layout.tsx
 import React, { useState, useEffect, useRef } from "react";
-import { getUserName } from "../services/db";
+import { getUserName, getApiKey } from "../services/db";
 import { ProfileDropdown } from "./ProfileDropdown";
 import logo from "@/assets/logo_transparent.png";
 
@@ -9,10 +9,11 @@ interface LayoutProps {
   onGoHome: () => void;
   currentView: string;
   title?: string;
-  saveDeckTitle: () => void;
+  saveDeckTitle: (title: string) => void;
   headerActions?: React.ReactNode;
+  onOpenSettings: () => void;
   isWorking: boolean;
-  showToast: () => void;
+  showToast: (msg: string) => void;
 }
 
 export const Layout: React.FC<LayoutProps> = ({
@@ -22,19 +23,22 @@ export const Layout: React.FC<LayoutProps> = ({
   title,
   saveDeckTitle,
   headerActions,
+  onOpenSettings,
   isWorking,
   showToast,
 }) => {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [userName, setUserName] = useState("Guest");
-  const [isUpgraded, setIsUpgraded] = useState(false);
+  const [hasCustomKey, setHasCustomKey] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const loadUserData = async () => {
       const storedName = await getUserName();
       setUserName(storedName || "Guest");
-      setIsUpgraded(true);
+
+      const storedApiKey = await getApiKey();
+      setHasCustomKey(!!storedApiKey);
     };
 
     loadUserData();
@@ -61,35 +65,36 @@ export const Layout: React.FC<LayoutProps> = ({
   }, [isProfileOpen]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 overflow-hidden h-screen">
+    <div className="min-h-screen flex flex-col bg-luxury-canvas overflow-hidden h-screen font-sans">
       <header
-        className={`${
-          currentView === "deck" ? "bg-white border-b border-slate-200" : ""
-        } flex-none z-30 h-14 fixed w-full`}
+        className={`${currentView === "deck" ? "bg-white/80 backdrop-blur-xl border-b border-luxury-accent/10 shadow-sm" : "bg-transparent"
+          } flex-none z-30 h-16 fixed w-full transition-all duration-500`}
       >
-        <div className="max-w-[1920px] mx-auto px-4 h-full flex items-center justify-between">
-          <div className="flex items-center gap-4">
+        <div className="max-w-[1920px] mx-auto px-4 sm:px-8 h-full flex items-center justify-between">
+          <div className="flex items-center gap-2 sm:gap-6">
             <div
-              className="flex items-center gap-3 cursor-pointer group px-2 py-1 rounded-md transition-colors"
+              className="flex items-center gap-1 sm:gap-2 cursor-pointer group py-1 transition-all"
               onClick={onGoHome}
             >
-              <img src={logo} className="h-12" />
+              <img src={logo} className="h-8 sm:h-10 opacity-90 group-hover:opacity-100 transition-opacity no-loader" />
+              <span className="hidden sm:inline-block text-[0.65rem] text-luxury-accent px-2 py-0.5 bg-luxury-accent/5 border border-luxury-accent/20 rounded-full mt-2 font-medium tracking-wider">BETA</span>
             </div>
             {title && (
               <>
-                <div className="h-5 w-[1px] bg-slate-300"></div>
+                <div className="hidden sm:block h-6 w-[1px] bg-luxury-accent/20 -ml-1"></div>
                 <input
-                  className="font-medium text-slate-600 text-sm truncate"
+                  className="font-display font-medium text-luxury-ink text-sm sm:text-base bg-transparent border-none outline-none focus:ring-0 w-20 sm:w-64 truncate"
                   value={title}
                   onChange={(e) => saveDeckTitle(e.target.value)}
+                  placeholder="Untitled Masterpiece"
                 ></input>
               </>
             )}
           </div>
 
-          <div className="flex items-center gap-3">
-            {headerActions}
-            <div className="h-8 w-[1px] bg-slate-200 mx-1"></div>
+          <div id="deck-header-actions" className="flex items-center gap-1 sm:gap-4">
+              {headerActions}
+            <div className="h-8 w-[1px] bg-luxury-accent/10 mx-2"></div>
 
             <div ref={profileRef} className="relative">
               <button
@@ -100,15 +105,15 @@ export const Layout: React.FC<LayoutProps> = ({
                   }
                   setIsProfileOpen(!isProfileOpen);
                 }}
-                className={`w-8 h-8 rounded-full bg-gradient-to-br from-indigo-400 to-purple-400 border-2 border-white shadow-sm overflow-hidden transition-all duration-300 ${
-                  isProfileOpen
-                    ? "ring-2 ring-offset-1 ring-indigo-500 scale-110"
-                    : "hover:ring-2 hover:ring-offset-1 hover:ring-indigo-500"
-                }`}
+                className={`w-9 h-9 rounded-full bg-gradient-to-br from-luxury-accent/80 to-luxury-accent border-2 border-white shadow-md overflow-hidden transition-all duration-500 ${isProfileOpen
+                  ? "ring-2 ring-offset-2 ring-luxury-accent scale-105"
+                  : "hover:ring-2 hover:ring-offset-2 hover:ring-luxury-accent/50"
+                  }`}
               >
                 <img
                   src={`https://api.dicebear.com/9.x/avataaars/svg?seed=${userName}`}
                   alt="Avatar"
+                  className="no-loader"
                 />
               </button>
 
@@ -117,7 +122,11 @@ export const Layout: React.FC<LayoutProps> = ({
                 onClose={() => setIsProfileOpen(false)}
                 userName={userName}
                 setUserName={setUserName}
-                isUpgraded={isUpgraded}
+                hasCustomKey={hasCustomKey}
+                onOpenSettings={() => {
+                  onOpenSettings();
+                  setIsProfileOpen(false);
+                }}
               />
             </div>
           </div>

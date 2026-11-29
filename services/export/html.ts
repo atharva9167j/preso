@@ -1,6 +1,7 @@
 // File: services/export/html.ts
 import { Deck } from '../../types';
 import { sanitizeFilename } from './helpers';
+import { GOOGLE_FONTS_URL } from '../../constants';
 
 export const exportAsHTML = async (deck: Deck) => {
   const htmlContent = `<!DOCTYPE html>
@@ -10,8 +11,27 @@ export const exportAsHTML = async (deck: Deck) => {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>${deck.title}</title>
     
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="${GOOGLE_FONTS_URL}" rel="stylesheet" />
+
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              display: ['Playfair Display', 'serif'],
+              serif: ['Cormorant Garamond', 'serif'],
+              sans: ['Outfit', 'Inter', 'sans-serif'],
+              body: ['Montserrat', 'sans-serif']
+            }
+          }
+        }
+      }
+    </script>
     
     <!-- Chart.js for charts -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
@@ -27,7 +47,7 @@ export const exportAsHTML = async (deck: Deck) => {
         body { 
             margin: 0; 
             padding: 0; 
-            font-family: system-ui, -apple-system, sans-serif; 
+            font-family: "Outfit", sans-serif; 
             background: #1e293b; 
             overflow: hidden;
         }

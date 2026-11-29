@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback } from 'react';
 import { Deck } from '../types';
 import { saveDeck } from '../services/db';
+import { ensureIdsInHtml } from '../services/security';
 
 export const useDeckHistory = (
   initialDeck: Deck | null, 
@@ -54,14 +55,15 @@ export const useDeckHistory = (
     const currentDeck = deckRef.current;
     if (!currentDeck) return;
 
-    if (newContent === currentDeck.slides[slideIndex].content) return;
+    const processedContent = ensureIdsInHtml(newContent);
+    if (processedContent === currentDeck.slides[slideIndex].content) return;
 
     pushToUndoStack();
 
     const updatedSlides = [...currentDeck.slides];
     updatedSlides[slideIndex] = {
       ...updatedSlides[slideIndex],
-      content: newContent,
+      content: processedContent,
     };
 
     const updatedDeck = {

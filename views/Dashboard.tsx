@@ -1,10 +1,12 @@
 // File: views/Dashboard.tsx
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { Button } from '../components/Button';
 import { ScaledPreview } from '../components/ScaledPreview';
 import { Deck } from '../types';
 import { getDecks, deleteDeck } from '../services/db';
 import Aurora from '@/components/Aurora';
+import { Upload, Plus } from 'lucide-react';
+import { importProject } from '../services/projectService';
 
 interface DashboardProps {
   onCreateNew: () => void;
@@ -12,37 +14,46 @@ interface DashboardProps {
 }
 
 // Internal Sub-Component: Confirmation Modal
-const DeleteDeckModal = ({ 
-  isOpen, 
-  onCancel, 
-  onConfirm 
-}: { 
-  isOpen: boolean; 
-  onCancel: () => void; 
-  onConfirm: () => void; 
+const DeleteDeckModal = ({
+  isOpen,
+  onCancel,
+  onConfirm
+}: {
+  isOpen: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
 }) => {
   if (!isOpen) return null;
 
   return (
-    <div 
-      className="fixed inset-0 bg-black/60 z-[99999] flex items-center justify-center p-4 animate-in fade-in"
+    <div
+      className="fixed inset-0 bg-luxury-ink/80 z-[99999] flex items-center justify-center p-4 animate-in fade-in backdrop-blur-sm duration-500"
       onClick={onCancel}
     >
-      <div 
-        className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 animate-in fade-in zoom-in-95"
+      <div
+        className="bg-luxury-canvas rounded-[2.5rem] shadow-[0_40px_100px_rgba(0,0,0,0.4)] w-full max-w-sm p-10 animate-in zoom-in-95 duration-500 border border-luxury-accent/10 text-center"
         onClick={e => e.stopPropagation()}
       >
-        <h2 className="text-xl font-bold text-slate-800">Delete Deck</h2>
-        <p className="text-slate-500 mt-2 mb-6">
-          Are you sure you want to delete this deck? This action cannot be undone.
+        <div className="mx-auto w-16 h-16 bg-red-50 text-red-400 rounded-2xl flex items-center justify-center mb-6 shadow-inner">
+          <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+        </div>
+        <h2 className="text-2xl font-display font-bold text-luxury-ink mb-2 tracking-tight">Destroy Permanent?</h2>
+        <p className="text-luxury-umber text-sm font-medium opacity-60 mb-10 leading-relaxed">
+          This deck and its entire narrative history will be removed from your studio.
         </p>
-        <div className="flex justify-end gap-3">
-          <Button variant="outline" onClick={onCancel}>
-            Cancel
-          </Button>
-          <Button onClick={onConfirm} className="bg-red-600 text-white hover:bg-red-700">
-            Delete
-          </Button>
+        <div className="flex flex-col gap-3">
+          <button
+            onClick={onConfirm}
+            className="w-full bg-red-500 text-white font-bold py-4 rounded-xl hover:bg-red-600 transition-all duration-300 shadow-lg shadow-red-500/10 uppercase tracking-widest text-xs"
+          >
+            Confirm Removal
+          </button>
+          <button
+            onClick={onCancel}
+            className="w-full bg-luxury-surface text-luxury-ink/60 font-bold py-4 rounded-xl hover:bg-white border border-luxury-accent/5 transition-all duration-300 uppercase tracking-widest text-xs"
+          >
+            Preserve Original
+          </button>
         </div>
       </div>
     </div>
@@ -54,6 +65,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreateNew, onOpenDeck })
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
   const [deckToDelete, setDeckToDelete] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -96,81 +108,168 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreateNew, onOpenDeck })
     }
   };
 
+  const handleImportClick = () => {
+    fileInputRef.current?.click();
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setLoading(true);
+    try {
+      const reader = new FileReader();
+      reader.onload = async (event) => {
+        const text = event.target?.result as string;
+        try {
+          const importedDeck = await importProject(text, (msg) => {
+            showToast(msg);
+          });
+          showToast(`Successfully imported: ${importedDeck.title}`);
+          await loadDecks();
+        } catch (err: any) {
+          showToast(`Import error: ${err.message || err}`);
+        } finally {
+          setLoading(false);
+          if (fileInputRef.current) fileInputRef.current.value = '';
+        }
+      };
+      reader.onerror = () => {
+        showToast("Error reading the project file.");
+        setLoading(false);
+      };
+      reader.readAsText(file);
+    } catch (err: any) {
+      showToast(`Import error: ${err.message || err}`);
+      setLoading(false);
+    }
+  };
+
   return (
     <>
       <div className="fixed inset-0 overflow-hidden pointer-events-none">
         <Aurora
-          colorStops={["#c0fab6", "#ddd4fd", "#d4c9ff"]}
-          blend={0.5}
-          amplitude={2}
-          speed={2}
+          colorStops={["#FDFCFA", "#F8F5F2", "#E5E0D8"]}
+          blend={0.6}
+          amplitude={1.2}
+          speed={1.5}
         />
       </div>
 
-      <div className="max-w-7xl mx-auto w-full mt-24 px-4 sm:px-6 lg:px-8 py-10 relative">
-        
-        <DeleteDeckModal 
+      <div className="max-w-7xl mx-auto w-full mt-20 px-4 sm:px-6 lg:px-12 py-10 relative">
+
+        <DeleteDeckModal
           isOpen={!!deckToDelete}
           onCancel={() => setDeckToDelete(null)}
           onConfirm={confirmDelete}
         />
 
         {toast && (
-          <div className="fixed top-6 right-6 z-[99999]">
-            <div className="bg-black/90 text-white text-sm px-4 py-2 rounded shadow-lg animate-in fade-in slide-in-from-top">
+          <div className="fixed top-8 right-8 z-[99999]">
+            <div className="bg-luxury-ink/95 text-white text-xs font-medium px-6 py-3 rounded-full shadow-2xl animate-in fade-in slide-in-from-top-4 tracking-widest uppercase">
               {toast}
             </div>
           </div>
         )}
 
-        <div className="flex items-center justify-between mb-10 z-10 relative">
+        <input
+          type="file"
+          ref={fileInputRef}
+          onChange={handleFileChange}
+          accept=".presotx"
+          className="hidden"
+        />
+
+        <div className="flex flex-col sm:flex-row items-start sm:items-end gap-6 justify-between mb-10 sm:mb-16 z-10 relative">
           <div>
-            <h1 className="text-3xl font-bold text-slate-900">My Decks</h1>
-            <p className="text-slate-500 mt-1">Manage and present your AI-generated slides.</p>
+            <h1 className="text-4xl sm:text-5xl font-display font-bold text-luxury-ink tracking-tight mb-2">My Decks</h1>
+            <p className="text-luxury-umber font-medium text-xs sm:text-sm tracking-wide opacity-80 uppercase">The Architecture of your stories.</p>
           </div>
-          <Button onClick={onCreateNew} size="lg">
-            <span className="mr-2 text-lg">+</span> Create New
-          </Button>
+          
+          {/* Improved Buttons */}
+          <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
+            <Button
+              onClick={handleImportClick}
+              variant="outline"
+              size="lg"
+              className="w-full sm:w-auto rounded-full px-6 border-luxury-accent/20 text-luxury-accent hover:bg-luxury-accent/5 flex items-center justify-center gap-2 font-semibold transition-all duration-300"
+              disabled={loading}
+            >
+              <Upload size={18} strokeWidth={2.5} className='inline'/> 
+              <span>&nbsp;&nbsp;Import Project</span>
+            </Button>
+            <Button
+              onClick={onCreateNew}
+              size="lg"
+              className="w-full sm:w-auto rounded-full px-7 shadow-lg shadow-luxury-accent/15 flex items-center justify-center gap-2 font-semibold transition-all duration-300 hover:-translate-y-0.5 hover:shadow-luxury-accent/25"
+              disabled={loading}
+            >
+              <Plus size={20} strokeWidth={2.5} className='inline'/> 
+              <span>&nbsp;&nbsp;Create New</span>
+            </Button>
+          </div>
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8 sm:gap-10">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="h-64 bg-slate-200 rounded-xl animate-pulse"></div>
+              <div key={i} className="h-80 bg-luxury-surface/50 border border-luxury-accent/5 rounded-[2rem] animate-pulse"></div>
             ))}
           </div>
         ) : decks.length === 0 ? (
-          <div className="text-center py-20 bg-white/80 backdrop-blur-sm rounded-2xl border border-dashed border-slate-300 z-10 relative shadow-sm">
-            <div className="text-4xl mb-4">✨</div>
-            <h3 className="text-lg font-medium text-slate-900">No decks yet</h3>
-            <p className="text-slate-500 mb-6">Start by creating your first AI presentation.</p>
-            <Button onClick={onCreateNew} variant="outline">Create New Deck</Button>
+          <div className="text-center py-20 sm:py-32 bg-white/40 backdrop-blur-md rounded-[2.5rem] border border-luxury-accent/10 z-10 relative shadow-sm px-4">
+            <div className="text-5xl mb-6 opacity-30">✨</div>
+            <h3 className="text-2xl font-display font-bold text-luxury-ink mb-2">Your Studio is Empty</h3>
+            <p className="text-luxury-umber mb-8 max-w-xs mx-auto text-sm">Start by crafting your first institutional-grade presentation.</p>
+            
+            {/* Improved Empty State Buttons */}
+            <div className="flex flex-col sm:flex-row gap-4 justify-center items-center mt-4">
+              <Button 
+                onClick={onCreateNew} 
+                size="lg" 
+                className="rounded-full px-7 shadow-lg shadow-luxury-accent/15 flex items-center gap-2 font-semibold hover:-translate-y-0.5 hover:shadow-luxury-accent/25 transition-all duration-300"
+              >
+                <Plus size={20} strokeWidth={2.5} className='inline mr-2 -mt-1'/> 
+                <span>Begin Creation</span>
+              </Button>
+              <Button
+                onClick={handleImportClick}
+                variant="outline"
+                size="lg"
+                className="rounded-full px-7 border-luxury-accent/20 text-luxury-accent hover:bg-luxury-accent/5 flex items-center gap-2 font-semibold transition-all duration-300"
+              >
+                <Upload size={18} strokeWidth={2.5} className='inline mr-2 -mt-1'/> 
+                <span>Import Project</span>
+              </Button>
+            </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8 pb-20 z-10 max-h-[72dvh] overflow-y-auto">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-10 pb-20 z-10 max-h-[75dvh] overflow-y-auto px-1 -mx-1">
             {decks.map((deck) => (
-              <div 
-                key={deck.id} 
+              <div
+                key={deck.id}
                 onClick={() => onOpenDeck(deck.id)}
-                className="group bg-white rounded-2xl border-2 border-slate-200 shadow-sm hover:shadow-2xl hover:border-indigo-200 transition-all cursor-pointer overflow-hidden flex flex-col h-72"
+                className="group bg-white/60 backdrop-blur-sm rounded-[1.25rem] sm:rounded-[2rem] border border-luxury-accent/10 shadow-[0_10px_40px_rgba(166,139,91,0.03)] hover:shadow-[0_20px_60px_rgba(166,139,91,0.08)] hover:border-luxury-accent/30 transition-all duration-500 cursor-pointer overflow-hidden flex flex-col h-[9rem] sm:h-[18rem]"
               >
                 {/* Thumbnail Container */}
-                <div className="flex-1 bg-slate-100 relative overflow-hidden">
-                   <ScaledPreview html={deck.slides[0]?.content || ""} />
-                   <div className="absolute inset-0 bg-black/0 group-hover:bg-black/5 transition-colors"></div>
+                <div id="thumbnail-container" className="flex-1 bg-luxury-surface/30 relative overflow-hidden m-1.5 sm:m-3 rounded-[0.75rem] sm:rounded-[1.5rem]">
+                    <ScaledPreview html={deck.slides[0]?.content || ""} />
+                  <div className="absolute inset-0 bg-luxury-accent/0 group-hover:bg-luxury-accent/[0.02] transition-colors duration-500"></div>
                 </div>
-                
-                <div className="p-5 border-t border-slate-100 flex justify-between items-center bg-white relative z-10">
+
+                <div className="p-3 pt-1 sm:p-5 sm:pt-2 flex justify-between items-center bg-transparent relative z-10">
                   <div className="overflow-hidden min-w-0">
-                    <h3 className="font-bold text-slate-800 truncate text-lg tracking-tight">{deck.title}</h3>
-                    <p className="text-xs text-slate-400 mt-1 font-medium">{new Date(deck.createdAt).toLocaleDateString()} • {deck.slides.length} slides</p>
+                    <h3 className="font-display font-bold text-luxury-ink truncate text-sm sm:text-xl tracking-tight leading-tight notranslate" translate="no" title={deck.title}>{deck.title}</h3>
+                    <p className="text-[0.55rem] sm:text-[0.65rem] text-luxury-umber mt-0.5 sm:mt-1.5 font-bold uppercase tracking-[0.1em] sm:tracking-[0.15em] opacity-60">
+                      {new Date(deck.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} • {deck.slides.length} slides
+                    </p>
                   </div>
-                  <button 
+                  <button
                     onClick={(e) => handleDelete(e, deck.id)}
-                    className="text-slate-300 hover:text-red-500 p-2 rounded-full hover:bg-red-50 transition-colors ml-2 flex-shrink-0"
+                    className="text-luxury-accent/40 hover:text-red-600 p-2 sm:p-2.5 rounded-full hover:bg-red-50 transition-all duration-300 ml-1.5 sm:ml-2 flex-shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transform-none sm:translate-x-2 sm:group-hover:translate-x-0 min-w-[36px] min-h-[36px] sm:min-w-[44px] sm:min-h-[44px] flex items-center justify-center"
                     title="Delete Deck"
                   >
-                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" className="w-[14px] h-[14px] sm:w-[18px] sm:h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                   </button>
                 </div>
               </div>

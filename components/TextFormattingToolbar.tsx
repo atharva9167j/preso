@@ -12,10 +12,11 @@ import {
   Plus,
   ChevronDown,
   Sparkles,
+  Loader2,
 } from "lucide-react";
 import { geminiService } from "../services/gemini";
 import { FONTS } from "../constants";
-import { THEMES } from "../themes";
+import { useAllThemes } from "../hooks/useAllThemes";
 
 interface TextToolbarProps {
   position: { top: number; left: number };
@@ -23,36 +24,37 @@ interface TextToolbarProps {
   targetNode?: HTMLElement; // The editable element being focused
   isWorking: boolean;
   setIsWorking: (isWorking: boolean) => void;
+  showToast: (msg: string) => void;
+  handleApiError: (err: any, fallback?: () => Promise<void>) => boolean;
 }
 
 const COLORS = [
-  "#1e293b",
+  "#1F1F1F", // Iron Gall Ink
+  "#A68B5B", // Champagne Bronze
+  "#FDFCFA", // Pearl Ivory
+  "#726D68", // Muted Umber
+  "#E5E0D8", // Soft Parchment
+  "#F8F5F2", // Warm Sand
   "#ffffff",
   "#ef4444",
-  "#f97316",
-  "#eab308",
   "#22c55e",
-  "#3b82f6",
-  "#8b5cf6",
-  "#d946ef",
 ];
 const GLOWS = [
   { name: "None", val: "none" },
-  { name: "Subtle", val: "0 2px 5px rgba(0,0,0,0.2)" },
-  { name: "Hard", val: "2px 2px 0px rgba(0,0,0,1)" },
-  { name: "Neon Blue", val: "0 0 10px #3b82f6, 0 0 20px #3b82f6" },
-  { name: "Neon Pink", val: "0 0 5px #ec4899, 0 0 15px #ec4899" },
-  { name: "Gold Halo", val: "0 0 15px #fbbf24" },
+  { name: "Aura Shadow", val: "0 10px 30px rgba(166,139,91,0.15)" },
+  { name: "Bronze Halo", val: "0 0 20px rgba(166,139,91,0.3)" },
+  { name: "Ivory Mist", val: "0 0 25px rgba(253,252,250,0.8)" },
+  { name: "Sharp Ink", val: "2px 2px 0px rgba(31,31,31,1)" },
 ];
 
-const FONT_SIZES = [
+const FONT_SIZES = Array.from(new Set([
   ...Array.from({ length: 6 }, (_, i) => 3 + i),        // 3–14
   ...Array.from({ length: 8 }, (_, i) => 16 + i * 2),   // 16–30
   ...Array.from({ length: 8 }, (_, i) => 32 + i * 2),   // 32–46
   ...Array.from({ length: 6 }, (_, i) => 48 + i * 4),   // 48–68
   ...Array.from({ length: 20 }, (_, i) => 70 + i * 2),  // 70–102
   ...Array.from({ length: 20 }, (_, i) => 104 + i * 4), // 104–176
-];
+]));
 
 export const TextFormattingToolbar: React.FC<TextToolbarProps> = ({
   position,
@@ -63,6 +65,7 @@ export const TextFormattingToolbar: React.FC<TextToolbarProps> = ({
   showToast,
   handleApiError,
 }) => {
+  const { allThemes } = useAllThemes();
   const [activeFormats, setActiveFormats] = useState<Set<string>>(new Set());
   const [openMenu, setOpenMenu] = useState<
     "font" | "size" | "color" | "effects" | "ai" | null
@@ -92,7 +95,7 @@ export const TextFormattingToolbar: React.FC<TextToolbarProps> = ({
   const toolbarRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
+    const handleClickOutside = (event: MouseEvent | TouchEvent) => {
       if (
         toolbarRef.current &&
         !toolbarRef.current.contains(event.target as Node)
@@ -101,8 +104,10 @@ export const TextFormattingToolbar: React.FC<TextToolbarProps> = ({
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("touchstart", handleClickOutside);
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("touchstart", handleClickOutside);
     };
   }, []);
 
@@ -200,343 +205,494 @@ export const TextFormattingToolbar: React.FC<TextToolbarProps> = ({
     setOpenMenu(null);
   };
 
-  const Btn = ({ icon: Icon, active, onClick, color, size = 16 }: any) => (
-    <button
-      onMouseDown={(e) => {
-        e.preventDefault();
-        onClick();
-      }}
-      className={`p-2 rounded transition ${
-        active
-          ? "bg-indigo-600 text-white"
-          : "text-slate-600 hover:bg-slate-100"
-      } ${color || ""}`}
-    >
-      <Icon size={size} />
-    </button>
+  const [isMobile, setIsMobile] = useState(() => {
+    if (typeof window !== "undefined") {
+      return window.innerWidth < 768;
+    }
+    return false;
+  });
+
+  const [adjustedPosition, setAdjustedPosition] = useState({
+    top: position.top,
+    left: position.left,
+  });
+
+  useEffect(() => {
+    const checkMobile = () => setIsMobile(window.innerWidth < 768);
+    checkMobile();
+    window.addEventListener("resize", checkMobile);
+    return () => window.removeEventListener("resize", checkMobile);
+  }, []);
+
+  useEffect(() => {
+    if (isMobile) return;
+
+    // Small delay to let rendering complete so getBoundingClientRect gets correct width/height
+    const timer = setTimeout(() => {
+      const rect = toolbarRef.current?.getBoundingClientRect();
+      if (!rect) {
+        setAdjustedPosition({ top: position.top, left: position.left });
+        return;
+      }
+
+      const width = rect.width || 420;
+      const height = rect.height || 54;
+      const padding = 16;
+      const headerHeight = 64;
+
+      let left = position.left;
+      let top = position.top;
+
+      // Boundary check for horizontal axis (centered on position.left, shifted by translate(-50%, -120%))
+      const minLeft = width / 2 + padding;
+      const maxLeft = window.innerWidth - width / 2 - padding;
+
+      if (left < minLeft) {
+        left = minLeft;
+      } else if (left > maxLeft) {
+        left = maxLeft;
+      }
+
+      // Boundary check for vertical axis (positioned above position.top, shifted by translate(-50%, -120%))
+      const expectedTopEdge = top - height * 1.2;
+      if (expectedTopEdge < headerHeight + padding) {
+        // If there is not enough space above, place below the target text node
+        if (targetNode) {
+          const targetRect = targetNode.getBoundingClientRect();
+          top = targetRect.bottom + height * 1.2 + padding;
+        } else {
+          top = headerHeight + padding + height * 1.2;
+        }
+      }
+
+      setAdjustedPosition({ top, left });
+    }, 30);
+
+    return () => clearTimeout(timer);
+  }, [position, isMobile, targetNode, openMenu]);
+
+  const renderFonts = () => (
+    <>
+      {FONTS.map((font) => (
+        <button
+          key={font.name}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            applyCommand("fontName", font.value);
+          }}
+          className="w-full text-left text-[0.7rem] px-3 py-2 rounded-lg hover:bg-luxury-surface text-luxury-ink transition-colors duration-200"
+          style={{ fontFamily: font.value }}
+        >
+          {font.name}
+        </button>
+      ))}
+    </>
   );
 
-  return (
-    <div
-      ref={toolbarRef}
-      className="fixed z-[300] bg-white border border-slate-200 shadow-xl rounded-lg flex items-center gap-1 p-1 animate-in zoom-in-95 pointer-events-auto"
-      style={{
-        top: position.top,
-        left: position.left,
-        transform: "translate(-50%, -120%)",
-      }}
-    >
-      {/* Font Family */}
-      <div className="relative">
-        <button
-          onClick={() => handleMenuToggle("font")}
-          className="flex items-center gap-2 px-3 py-1.5 text-sm rounded hover:bg-slate-100 w-36 text-left"
-        >
-          <span className="flex-1 truncate">{fontName}</span>
-          <ChevronDown size={14} />
-        </button>
-        {openMenu === "font" && (
-          <div className="absolute top-full mt-2 w-48 bg-white shadow-lg rounded-md border p-1 z-10 h-64 overflow-y-auto">
-            {FONTS.map((font) => (
-              <button
-                key={font.name}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  applyCommand("fontName", font.value);
-                }}
-                className="w-full text-left text-sm px-2 py-1.5 rounded hover:bg-slate-100"
-                style={{ fontFamily: font.value }}
-              >
-                {font.name}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Font Size */}
-<div className="relative">
-  <div className="flex items-center w-20 rounded hover:bg-slate-100 focus-within:bg-slate-100">
-    <input
-      ref={fontSizeInputRef}
-      className="w-12 bg-transparent text-sm text-center focus:outline-none px-2 py-1.5"
-      // type="number"
-      value={inputFontSize}
-      onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-        setInputFontSize(e.target.value)
-      }
-      onBlur={(e) => {
-        // Don't process blur if clicking the dropdown button or menu
-        const relatedTarget = e.relatedTarget as HTMLElement;
-        if (relatedTarget?.closest('.font-size-menu-container')) {
-          return;
-        }
-        
-        const newSize = parseInt(inputFontSize, 10);
-        if (newSize > 0 && !isNaN(newSize)) {
-          const newSizePx = `${newSize}px`;
-          setFontSize(newSizePx);
-          applyStyle("fontSize", newSizePx);
-        } else {
-          // Reset to current font size if invalid
-          const currentSize = Math.round(parseFloat(fontSize));
-          setInputFontSize(
-            isNaN(currentSize) ? "16" : currentSize.toString()
-          );
-        }
-      }}
-      onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          const newSize = parseInt(inputFontSize, 10);
-          if (newSize > 0 && !isNaN(newSize)) {
-            const newSizePx = `${newSize}px`;
-            setFontSize(newSizePx);
-            applyStyle("fontSize", newSizePx);
-          }
-          (e.target as HTMLInputElement).blur();
-        } else if (e.key === "Escape") {
-          e.preventDefault();
-          const currentSize = Math.round(parseFloat(fontSize));
-          setInputFontSize(
-            isNaN(currentSize) ? "16" : currentSize.toString()
-          );
-          (e.target as HTMLInputElement).blur();
-        }
-      }}
-      aria-label="Font size"
-    />
-    <button
-      onClick={() => handleMenuToggle("size")}
-      className="p-1 rounded font-size-menu-container"
-      aria-label="Select font size"
-      onMouseDown={(e) => e.preventDefault()} // Prevent input blur
-    >
-      <ChevronDown size={14} />
-    </button>
-  </div>
-  {openMenu === "size" && (
-    <div className="absolute top-full mt-2 w-16 bg-white shadow-lg rounded-md border p-1 z-10 font-size-menu-container max-h-60 overflow-y-auto">
+  const renderSizes = () => (
+    <>
       {FONT_SIZES.map((s) => (
         <button
           key={s}
-          onMouseDown={(e) => {
+          onPointerDown={(e) => {
             e.preventDefault();
             e.stopPropagation();
             const newSizePx = `${s}px`;
             setFontSize(newSizePx);
             setInputFontSize(s.toString());
             applyStyle("fontSize", newSizePx);
-            handleMenuToggle("size"); // Close the menu after selection
           }}
-          className={`w-full text-left text-sm px-2 py-1.5 rounded hover:bg-slate-100 ${
-            parseInt(inputFontSize) === s ? 'bg-slate-100 font-semibold' : ''
+          className={`w-full text-center text-[0.7rem] font-bold py-2 rounded-lg hover:bg-luxury-surface ${
+            parseInt(inputFontSize) === s ? 'text-luxury-accent bg-luxury-accent/5' : 'text-luxury-umber/60'
           }`}
         >
           {s}
         </button>
       ))}
-    </div>
-  )}
-</div>
+    </>
+  );
 
-      <div className="w-px h-5 bg-slate-200 mx-1" />
+  const renderAI = () => (
+    <>
+      {isWorking ? (
+        <div className="flex flex-col items-center justify-center p-6 gap-3">
+          <Loader2 className="animate-spin text-luxury-accent" size={20} />
+          <span className="text-[10px] font-bold uppercase tracking-widest text-luxury-umber opacity-40">Refining...</span>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-1">
+          <button
+            onPointerDown={(e) => {
+              e.preventDefault();
+              applyAIAction("expand");
+            }}
+            className="w-full text-left text-[0.65rem] font-bold uppercase tracking-[0.15em] px-4 py-3 rounded-xl hover:bg-luxury-surface text-luxury-ink transition-all duration-300"
+          >
+            Expand Narrative
+          </button>
+          <button
+            onPointerDown={(e) => {
+              e.preventDefault();
+              applyAIAction("condense");
+            }}
+            className="w-full text-left text-[0.65rem] font-bold uppercase tracking-[0.15em] px-4 py-3 rounded-xl hover:bg-luxury-surface text-luxury-ink transition-all duration-300"
+          >
+            Condense Discourse
+          </button>
+          <button
+            onPointerDown={(e) => {
+              e.preventDefault();
+              applyAIAction("rewrite");
+            }}
+            className="w-full text-left text-[0.65rem] font-bold uppercase tracking-[0.15em] px-4 py-3 rounded-xl hover:bg-luxury-surface text-luxury-ink transition-all duration-300"
+          >
+            Refine Eloquence
+          </button>
+        </div>
+      )}
+    </>
+  );
 
-      {/* B, I, U */}
-      <Btn
-        icon={Bold}
-        active={activeFormats.has("bold")}
-        onClick={() => applyCommand("bold")}
-      />
-      <Btn
-        icon={Italic}
-        active={activeFormats.has("italic")}
-        onClick={() => applyCommand("italic")}
-      />
-      <Btn
-        icon={Underline}
-        active={activeFormats.has("underline")}
-        onClick={() => applyCommand("underline")}
-      />
+  const renderColors = () => {
+    const allUniqueColors = [...new Set([
+      ...COLORS,
+      ...allThemes.flatMap((t) => t.colors),
+      ...customColors,
+    ])].sort((a, b) => a.localeCompare(b));
 
-      <div className="w-px h-5 bg-slate-200 mx-1" />
-
-      {/* Align */}
-      <Btn
-        icon={AlignLeft}
-        active={activeFormats.has("left")}
-        onClick={() => applyClassAlign("left")}
-      />
-      <Btn
-        icon={AlignCenter}
-        active={activeFormats.has("center")}
-        onClick={() => applyClassAlign("center")}
-      />
-      <Btn
-        icon={AlignRight}
-        active={activeFormats.has("right")}
-        onClick={() => applyClassAlign("right")}
-      />
-
-      <div className="w-px h-5 bg-slate-200 mx-1" />
-
-      {/* AI Actions */}
-      <div className="relative">
-        <button
-          onClick={() => handleMenuToggle("ai")}
-          onMouseDown={(e) => e.preventDefault()}
-          className="p-2 rounded hover:bg-slate-100"
-        >
-          <Sparkles size={16} />
-        </button>
-        {openMenu === "ai" && (
-          <div className="absolute top-full mt-2 w-48 bg-white shadow-lg rounded-md border p-1 z-10 right-0">
-            {isWorking ? (
-              <div className="flex items-center justify-center p-2">
-                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-indigo-600"></div>
-              </div>
-            ) : (
-              <>
-                <button
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    applyAIAction("expand");
-                  }}
-                  className="w-full text-left text-sm px-2 py-1.5 rounded hover:bg-slate-100"
-                >
-                  Expand
-                </button>
-                <button
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    applyAIAction("condense");
-                  }}
-                  className="w-full text-left text-sm px-2 py-1.5 rounded hover:bg-slate-100"
-                >
-                  Condense
-                </button>
-                <button
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    applyAIAction("rewrite");
-                  }}
-                  className="w-full text-left text-sm px-2 py-1.5 rounded hover:bg-slate-100"
-                >
-                  Rewrite
-                </button>
-              </>
-            )}
+    return (
+      <>
+        <div className={`grid ${isMobile ? "grid-cols-8" : "grid-cols-6"} gap-1 max-h-40 overflow-y-auto custom-scrollbar`}>
+          {allUniqueColors.map((c, idx) => (
+            <button
+              key={`${c}-${idx}`}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                applyStyle("color", c);
+              }}
+              className="w-7 h-7 rounded-full border border-luxury-accent/5 shadow-sm hover:scale-101 transition-transform duration-300"
+              style={{ backgroundColor: c }}
+            />
+          ))}
+          <button
+            onPointerDown={(e) => {
+              e.preventDefault();
+              setShowFloatingColorPicker((prev) => !prev);
+            }}
+            className="w-7 h-7 rounded-full border border-luxury-accent/10 shadow-sm hover:scale-125 transition-transform duration-300 flex items-center justify-center text-luxury-accent"
+          >
+            <Plus size={14} />
+          </button>
+        </div>
+        {showFloatingColorPicker && (
+          <div className="flex items-center gap-3 w-full mt-3">
+            <input
+              type="color"
+              className="w-10 h-10 rounded-xl border-none p-0 cursor-pointer overflow-hidden shadow-inner bg-luxury-surface"
+              onMouseDown={(e) => e.preventDefault()}
+              value={pickerColor}
+              onChange={(e) => setPickerColor(e.target.value)}
+            />
+            <button
+              onPointerDown={(e) => {
+                e.preventDefault();
+                handleAddCustomColor(pickerColor);
+                setShowFloatingColorPicker(false);
+              }}
+              className="flex-1 px-4 py-2.5 rounded-xl bg-luxury-ink text-white text-[0.6rem] font-bold uppercase tracking-widest hover:bg-luxury-accent transition-all duration-300 shadow-lg shadow-luxury-ink/20"
+            >
+              Add Hue
+            </button>
           </div>
         )}
+      </>
+    );
+  };
+
+  const renderEffects = () => (
+    <>
+      <div className="px-4 py-3 text-[0.6rem] font-bold text-luxury-accent uppercase tracking-[0.2em] border-b border-luxury-accent/5 mb-2">
+        Luminance Glow
       </div>
+      <div className="flex flex-col gap-1">
+        {GLOWS.map((g) => (
+          <button
+            key={g.name}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              applyStyle("textShadow", g.val);
+            }}
+            className={`w-full text-left text-[0.65rem] font-bold uppercase tracking-widest px-4 py-2.5 rounded-xl hover:bg-luxury-surface transition-all duration-300 ${
+              activeGlow === g.val ? "text-luxury-accent bg-luxury-accent/5" : "text-luxury-ink"
+            }`}
+            style={{ textShadow: g.val }}
+          >
+            {g.name}
+          </button>
+        ))}
+      </div>
+    </>
+  );
 
-      <div className="w-px h-5 bg-slate-200 mx-1" />
+  const Btn = ({ icon: Icon, active, onClick, color, size = 18 }: any) => (
+    <button
+      onPointerDown={(e) => {
+        e.preventDefault();
+        onClick();
+      }}
+      className={`p-2.5 rounded-xl transition-all duration-500 group ${active
+        ? "bg-luxury-accent text-white shadow-lg shadow-luxury-accent/20 scale-105"
+        : "text-luxury-umber hover:bg-luxury-surface"
+        } ${color || ""}`}
+    >
+      <Icon size={size} className="transition-transform duration-500 group-hover:scale-110" />
+    </button>
+  );
 
-
-      {/* Color */}
-      <div className="relative">
-        <button
-          onClick={() => handleMenuToggle("color")}
-          onMouseDown={(e) => e.preventDefault()}
-          className="p-2 rounded hover:bg-slate-100"
-        >
-          <Palette size={16} />
-        </button>
-        {openMenu === "color" && (
-          <div className="absolute top-full mt-2 w-52 bg-white shadow-lg rounded-md border p-2 z-10">
-            <div className="grid grid-cols-6 gap-1">
-              {[
-                ...COLORS,
-                ...THEMES.flatMap((t) => t.colors),
-                ...customColors,
-              ].map((c, idx) => (
-                <button
-                  key={c + idx}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    applyStyle("color", c);
-                  }}
-                  className="w-7 h-7 rounded-full border border-slate-100 shadow-sm hover:scale-110 transition"
-                  style={{ backgroundColor: c }}
-                />
-              ))}
-              <button
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  setShowFloatingColorPicker((prev) => !prev);
-                }}
-                className="w-7 h-7 rounded-full border border-slate-200 shadow-sm hover:scale-110 transition flex items-center justify-center text-slate-400"
-              >
-                <Plus size={14} />
-              </button>
+  return (
+    <div
+      ref={toolbarRef}
+      className={
+        isMobile
+          ? "fixed top-16 left-0 right-0 z-[300] bg-luxury-canvas/95 backdrop-blur-xl border-b border-t-0 border-x-0 border-luxury-accent/10 shadow-lg flex flex-col pointer-events-auto"
+          : "fixed z-[300] bg-luxury-canvas/95 backdrop-blur-xl border border-luxury-accent/10 shadow-[0_20px_50px_rgba(0,0,0,0.15)] rounded-2xl flex items-center gap-1.5 p-1.5 animate-in zoom-in-95 pointer-events-auto"
+      }
+      style={
+        isMobile
+          ? { transform: "none" }
+          : {
+              top: adjustedPosition.top,
+              left: adjustedPosition.left,
+              transform: "translate(-50%, -120%)",
+            }
+      }
+    >
+      <div className={`flex items-center gap-1.5 p-1.5 w-full ${isMobile ? "overflow-x-auto no-scrollbar" : ""}`}>
+        {/* Font Selector */}
+        <div className="relative shrink-0">
+          <button
+            onPointerDown={(e) => {
+              e.preventDefault();
+              handleMenuToggle("font");
+            }}
+            className="flex items-center gap-2 px-4 py-2 text-[0.65rem] font-bold uppercase tracking-wider rounded-xl hover:bg-luxury-surface w-40 text-left text-luxury-ink transition-colors duration-300"
+          >
+            <span className="flex-1 truncate tracking-widest">{fontName}</span>
+            <ChevronDown size={14} className="opacity-40" />
+          </button>
+          {openMenu === "font" && !isMobile && (
+            <div className="absolute top-full mt-3 w-56 bg-luxury-canvas shadow-2xl rounded-[1.2rem] border border-luxury-accent/10 p-1.5 z-10 h-72 overflow-y-auto custom-scrollbar">
+              {renderFonts()}
             </div>
-            {showFloatingColorPicker && (
-              <div className="flex items-center gap-2 w-full mt-2">
-                <input
-                  type="color"
-                  className="w-8 h-8 rounded-md"
-                  onMouseDown={(e) => e.preventDefault()}
-                  value={pickerColor}
-                  onChange={(e) => setPickerColor(e.target.value)}
-                />
-                <button
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    handleAddCustomColor(pickerColor);
-                    setShowFloatingColorPicker(false);
-                  }}
-                  className="px-3 py-1 rounded-md bg-indigo-600 text-white text-xs hover:bg-indigo-700 transition"
-                >
-                  Add
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+          )}
+        </div>
 
-      {/* Effects */}
-      <div className="relative">
-        <button
-          onClick={() => handleMenuToggle("effects")}
-          onMouseDown={(e) => e.preventDefault()}
-          className="p-2 rounded hover:bg-slate-100"
-        >
-          <Flame size={16} />
-        </button>
-        {openMenu === "effects" && (
-          <div className="absolute top-full mt-2 w-48 bg-white shadow-lg rounded-md border p-1 z-10 right-0">
-            <div className="px-2 py-1 text-xs font-bold text-slate-400 uppercase">
-              Text Glow
-            </div>
-            {GLOWS.map((g) => (
-              <button
-                key={g.name}
-                onMouseDown={(e) => {
+        {/* Font Size */}
+        <div className="relative shrink-0">
+          <div className="flex items-center w-24 rounded-xl hover:bg-luxury-surface transition-colors duration-300">
+            <input
+              ref={fontSizeInputRef}
+              className="w-14 bg-transparent text-[0.7rem] font-mono font-bold text-center text-luxury-accent focus:outline-none px-2 py-2"
+              value={inputFontSize}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                setInputFontSize(e.target.value)
+              }
+              onBlur={(e) => {
+                const relatedTarget = e.relatedTarget as HTMLElement;
+                if (relatedTarget?.closest('.font-size-menu-container')) return;
+
+                const newSize = parseInt(inputFontSize, 10);
+                if (newSize > 0 && !isNaN(newSize)) {
+                  const newSizePx = `${newSize}px`;
+                  setFontSize(newSizePx);
+                  applyStyle("fontSize", newSizePx);
+                } else {
+                  const currentSize = Math.round(parseFloat(fontSize));
+                  setInputFontSize(isNaN(currentSize) ? "16" : currentSize.toString());
+                }
+              }}
+              onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => {
+                if (e.key === "Enter") {
                   e.preventDefault();
-                  applyStyle("textShadow", g.val);
-                }}
-                className={`w-full text-left text-sm px-2 py-1.5 rounded hover:bg-slate-100 ${
-                  activeGlow === g.val ? "bg-slate-100" : ""
-                }`}
-                style={{ textShadow: g.val }}
-              >
-                {g.name}
-              </button>
-            ))}
+                  const newSize = parseInt(inputFontSize, 10);
+                  if (newSize > 0 && !isNaN(newSize)) {
+                    const newSizePx = `${newSize}px`;
+                    setFontSize(newSizePx);
+                    applyStyle("fontSize", newSizePx);
+                  }
+                  (e.target as HTMLInputElement).blur();
+                }
+              }}
+            />
+            <button
+              onPointerDown={(e) => {
+                e.preventDefault();
+                handleMenuToggle("size");
+              }}
+              className="p-1.5 rounded-lg font-size-menu-container text-luxury-accent/40 hover:text-luxury-accent"
+            >
+              <ChevronDown size={14} />
+            </button>
           </div>
-        )}
+          {openMenu === "size" && !isMobile && (
+            <div className="absolute top-full mt-3 w-20 bg-luxury-canvas shadow-2xl rounded-[1.2rem] border border-luxury-accent/10 p-1.5 z-10 font-size-menu-container max-h-60 overflow-y-auto custom-scrollbar">
+              {renderSizes()}
+            </div>
+          )}
+        </div>
+
+        <div className="w-px h-6 bg-luxury-accent/10 mx-1 shrink-0" />
+
+        {/* B, I, U */}
+        <div className="flex items-center shrink-0">
+          <Btn
+            icon={Bold}
+            active={activeFormats.has("bold")}
+            onClick={() => applyCommand("bold")}
+          />
+          <Btn
+            icon={Italic}
+            active={activeFormats.has("italic")}
+            onClick={() => applyCommand("italic")}
+          />
+          <Btn
+            icon={Underline}
+            active={activeFormats.has("underline")}
+            onClick={() => applyCommand("underline")}
+          />
+        </div>
+
+        <div className="w-px h-6 bg-luxury-accent/10 mx-1 shrink-0" />
+
+        {/* Align */}
+        <div className="flex items-center shrink-0">
+          <Btn
+            icon={AlignLeft}
+            active={activeFormats.has("left")}
+            onClick={() => applyClassAlign("left")}
+          />
+          <Btn
+            icon={AlignCenter}
+            active={activeFormats.has("center")}
+            onClick={() => applyClassAlign("center")}
+          />
+          <Btn
+            icon={AlignRight}
+            active={activeFormats.has("right")}
+            onClick={() => applyClassAlign("right")}
+          />
+        </div>
+
+        <div className="w-px h-6 bg-luxury-accent/10 mx-1 shrink-0" />
+
+        {/* AI Actions */}
+        <div className="relative shrink-0">
+          <button
+            onPointerDown={(e) => {
+              e.preventDefault();
+              handleMenuToggle("ai");
+            }}
+            className="p-2.5 rounded-xl text-luxury-umber hover:bg-luxury-surface transition-all duration-300"
+          >
+            <Sparkles size={16} />
+          </button>
+          {openMenu === "ai" && !isMobile && (
+            <div className="absolute top-full mt-3 w-52 bg-luxury-canvas shadow-2xl rounded-[1.5rem] border border-luxury-accent/10 p-2 z-10 right-0">
+              {renderAI()}
+            </div>
+          )}
+        </div>
+
+        <div className="w-px h-6 bg-luxury-accent/10 mx-1 shrink-0" />
+
+        {/* Color */}
+        <div className="relative shrink-0">
+          <button
+            onPointerDown={(e) => {
+              e.preventDefault();
+              handleMenuToggle("color");
+            }}
+            className="p-2.5 rounded-xl text-luxury-umber hover:bg-luxury-surface transition-all duration-300"
+          >
+            <Palette size={16} />
+          </button>
+          {openMenu === "color" && !isMobile && (
+            <div className="absolute top-full mt-3 w-60 bg-white shadow-2xl rounded-[1.8rem] border border-luxury-accent/10 p-4 z-10 right-0">
+              {renderColors()}
+            </div>
+          )}
+        </div>
+
+        {/* Effects */}
+        <div className="relative shrink-0">
+          <button
+            onPointerDown={(e) => {
+              e.preventDefault();
+              handleMenuToggle("effects");
+            }}
+            className="p-2.5 rounded-xl text-luxury-umber hover:bg-luxury-surface transition-all duration-300"
+          >
+            <Flame size={18} />
+          </button>
+          {openMenu === "effects" && !isMobile && (
+            <div className="absolute top-full mt-3 w-52 bg-luxury-canvas shadow-2xl rounded-[1.8rem] border border-luxury-accent/10 p-2 z-10 right-0">
+              {renderEffects()}
+            </div>
+          )}
+        </div>
+
+        <button
+          onPointerDown={(e) => {
+            e.preventDefault();
+            onClose();
+          }}
+          className="p-2.5 rounded-xl text-luxury-umber/40 hover:text-red-500 hover:bg-red-50 transition-all duration-300 shrink-0"
+        >
+          <X size={18} />
+        </button>
       </div>
 
-      <button
-        onMouseDown={(e) => {
-          e.preventDefault();
-          onClose();
-        }}
-        className="ml-1 text-slate-400 hover:text-red-500 p-2"
-      >
-        <X size={16} />
-      </button>
+      {/* Mobile Dropdowns (rendered outside scrollable area to prevent vertical clipping) */}
+      {isMobile && openMenu === "font" && (
+        <div className="fixed top-[120px] left-4 right-4 bg-luxury-canvas shadow-2xl rounded-2xl border border-luxury-accent/10 p-2.5 z-[310] max-h-[40vh] overflow-y-auto custom-scrollbar animate-in slide-in-from-top-4 duration-300">
+          {renderFonts()}
+        </div>
+      )}
+
+      {isMobile && openMenu === "size" && (
+        <div className="fixed top-[120px] left-4 right-4 bg-luxury-canvas shadow-2xl rounded-2xl border border-luxury-accent/10 p-4 z-[310] max-h-[40vh] overflow-y-auto custom-scrollbar animate-in slide-in-from-top-4 duration-300">
+          <div className="px-1 pb-3 mb-3 text-[0.6rem] font-bold text-luxury-accent uppercase tracking-[0.2em] border-b border-luxury-accent/5">
+            Select Font Size
+          </div>
+          <div className="grid grid-cols-6 gap-2">
+            {renderSizes()}
+          </div>
+        </div>
+      )}
+
+      {isMobile && openMenu === "ai" && (
+        <div className="fixed top-[120px] left-4 right-4 bg-luxury-canvas shadow-2xl rounded-2xl border border-luxury-accent/10 p-3 z-[310] animate-in slide-in-from-top-4 duration-300">
+          <div className="px-3 py-2 text-[0.6rem] font-bold text-luxury-accent uppercase tracking-[0.2em] border-b border-luxury-accent/5 mb-2">
+            AI Assistant
+          </div>
+          {renderAI()}
+        </div>
+      )}
+
+      {isMobile && openMenu === "color" && (
+        <div className="fixed top-[120px] left-4 right-4 bg-white shadow-2xl rounded-2xl border border-luxury-accent/10 p-4 z-[310] animate-in slide-in-from-top-4 duration-300">
+          <div className="pb-3 mb-3 text-[0.6rem] font-bold text-luxury-accent uppercase tracking-[0.2em] border-b border-luxury-accent/5">
+            Text Color
+          </div>
+          {renderColors()}
+        </div>
+      )}
+
+      {isMobile && openMenu === "effects" && (
+        <div className="fixed top-[120px] left-4 right-4 bg-luxury-canvas shadow-2xl rounded-2xl border border-luxury-accent/10 p-3 z-[310] animate-in slide-in-from-top-4 duration-300">
+          {renderEffects()}
+        </div>
+      )}
     </div>
   );
 

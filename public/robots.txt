@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://preso-ai.vercel.app/sitemap.xml

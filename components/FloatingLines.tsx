@@ -55,9 +55,9 @@ uniform vec2 parallaxOffset;
 uniform vec3 lineGradient[8];
 uniform int lineGradientCount;
 
-const vec3 BLACK = vec3(0.0);
-const vec3 PINK  = vec3(233.0, 71.0, 245.0) / 255.0;
-const vec3 BLUE  = vec3(47.0,  75.0, 162.0) / 255.0;
+const vec3 BLACK = vec3(0.012, 0.012, 0.012); // Deep Charcoal
+const vec3 BRONZE = vec3(166.0, 139.0, 91.0) / 255.0; // Champagne Bronze
+const vec3 PEARL  = vec3(253.0, 252.0, 250.0) / 255.0; // Pearl Ivory
 
 mat2 rotate(float r) {
   return mat2(cos(r), sin(r), -sin(r), cos(r));
@@ -69,9 +69,9 @@ vec3 background_color(vec2 uv) {
   float y = sin(uv.x - 0.2) * 0.3 - 0.1;
   float m = uv.y - y;
 
-  col += mix(BLUE, BLACK, smoothstep(0.0, 1.0, abs(m)));
-  col += mix(PINK, BLACK, smoothstep(0.0, 1.0, abs(m - 0.8)));
-  return col * 0.5;
+  col += mix(BRONZE * 0.2, BLACK, smoothstep(0.0, 1.2, abs(m)));
+  col += mix(PEARL * 0.1, BLACK, smoothstep(0.0, 1.0, abs(m - 0.8)));
+  return col * 0.3;
 }
 
 vec3 getLineColor(float t, vec3 baseColor) {
@@ -96,7 +96,7 @@ vec3 getLineColor(float t, vec3 baseColor) {
     gradientColor = mix(c1, c2, f);
   }
   
-  return gradientColor * 0.5;
+  return gradientColor * 0.35;
 }
 
   float wave(vec2 uv, float offset, vec2 screenUv, vec2 mouseUv, bool shouldBend) {
@@ -301,12 +301,19 @@ export default function FloatingLines({
   useEffect(() => {
     if (!containerRef.current) return;
 
+    let renderer;
+    try {
+      renderer = new WebGLRenderer({ antialias: true, alpha: false });
+    } catch (e) {
+      console.warn("FloatingLines: WebGLRenderer creation failed.", e);
+      return;
+    }
+
     const scene = new Scene();
 
     const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
     camera.position.z = 1;
 
-    const renderer = new WebGLRenderer({ antialias: true, alpha: false });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';

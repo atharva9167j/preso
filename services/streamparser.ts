@@ -1,8 +1,7 @@
 // File: services/streamParser.ts
 
 /**
- * Parses a streaming string from the AI to extract complete slides 
- * and the current HTML chunk in progress.
+ * Parses a streaming string from the AI.
  * 
  * @param stream The full string buffer from the AI
  * @param isStreamComplete Boolean flag if the generation process is fully finished
@@ -121,20 +120,58 @@ export const parseLiveStream = (
       const contentMatch = activeSlidePart.match(/"content"\s*:\s*"/);
       
       if (contentMatch && contentMatch.index !== undefined) {
-        let partialHtml = activeSlidePart.substring(contentMatch.index + contentMatch[0].length);
+        const contentStart = contentMatch.index + contentMatch[0].length;
+        let contentEnd = -1;
+        let inProgressContent = "";
         
-        partialHtml = partialHtml
+        // Traverse to find the unescaped closing quote
+        for (let k = contentStart; k < activeSlidePart.length; k++) {
+          const char = activeSlidePart[k];
+          if (char === "\\" && k + 1 < activeSlidePart.length) {
+            // Character is escaped, include it and skip next
+            inProgressContent += char + activeSlidePart[k+1];
+            k++;
+            continue;
+          }
+          if (char === '"') {
+            // Unescaped quote found, this is the end
+            contentEnd = k;
+            break;
+          }
+          inProgressContent += char;
+        }
+
+        // If no closing quote found, we use everything until the end of the stream
+        if (contentEnd === -1) {
+          // inProgressContent is already built
+        }
+
+        // UNESCAPE the content for preview
+        let cleanHtml = inProgressContent
           .replace(/\\"/g, '"')
           .replace(/\\n/g, "\n")
           .replace(/\\\\/g, "\\");
 
-        const firstTagEnd = partialHtml.indexOf(">");
-        if (firstTagEnd > -1) {
-          // If we don't find a closing div, append one for preview safety
-          if(partialHtml.lastIndexOf("</div>") === -1) {
-              inProgressHtml = partialHtml + "</div>";
-          } else {
-              inProgressHtml = partialHtml;
+        // Safety check: only show if we have some content
+        if (cleanHtml.trim().length > 0) {
+          const lastTagStart = cleanHtml.lastIndexOf("<");
+          const lastTagEnd = cleanHtml.lastIndexOf(">");
+          
+          if (cleanHtml.includes("<")) {
+              let processedHtml = cleanHtml;
+              
+              // If we are currently inside a tag (e.g. <div class="foo), close it with >
+              if (lastTagStart > lastTagEnd) {
+                  processedHtml += ">";
+              }
+
+              // Ensure we close the root div for rendering safety in the preview
+              const lowerHtml = processedHtml.toLowerCase();
+              if (lowerHtml.startsWith("<div") && !lowerHtml.endsWith("</div>")) {
+                 inProgressHtml = processedHtml + "</div>";
+              } else {
+                 inProgressHtml = processedHtml;
+              }
           }
         }
       }
@@ -144,50 +181,8 @@ export const parseLiveStream = (
   return { completeSlides, inProgressHtml };
 };
 
-export const transformPollinationsURLs = (input: string, apiKey: string) => {
-    const urlRegex = /https?:\/\/gen\.pollinations\.ai\/image\/([^\\"\s>]+)/gi;
-  
-    return input.replaceAll(urlRegex, (full, raw) => {
-      let desc = raw.replace(/_/g, " ");
-      desc = decodeURIComponent(desc);
-      const encoded = encodeURIComponent(desc);
-  
-      return `https://gen.pollinations.ai/image/${encoded}?model=flux&key=${apiKey}`;
-    });
-  }
-  
-  export const convertQuickChartTags = (htmlString: string) => {
-    const quickchartTagRegex = /<quickchart([\s\S]+?)>/g;
-  
-    return htmlString.replace(quickchartTagRegex, (match, attributesString) => {
-      const cleanedAttributesString = attributesString
-        .replace(/\\"/g, '"')
-        .replace(/\\'/g, "'");
-  
-      const attributeRegex = /([\w-]+)\s*=\s*(["'])([\s\S]*?)\2/g;
-      const attributes: Record<string, string> = {};
-      let attrMatch;
-  
-      while ((attrMatch = attributeRegex.exec(cleanedAttributesString)) !== null) {
-        attributes[attrMatch[1]] = attrMatch[3];
-      }
-  
-      if (!attributes.config) return match;
-  
-      const encodedConfig = encodeURIComponent(
-        attributes.config.replaceAll("'", '"')
-      );
-      const chartUrl = `https://quickchart.io/chart?c=${encodedConfig}`;
-      let imgTag = `<img src="${chartUrl}"`;
-  
-      for (const key in attributes) {
-        if (key !== "config") {
-          const escapedValue = attributes[key].replace(/"/g, "&quot;");
-          imgTag += ` ${key}="${escapedValue}"`;
-        }
-      }
-  
-      imgTag += ">";
-      return imgTag;
-    });
-  }
+export { 
+  transformPollinationsURLs, 
+  convertQuickChartTags,
+  restoreImagesFromMap as restoreBase64Images
+} from "./imageUtils";

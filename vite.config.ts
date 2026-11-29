@@ -8,6 +8,8 @@ export default defineConfig(({ mode }) => {
       server: {
         port: 3000,
         host: '0.0.0.0',
+        // Serve index.html for all unknown paths so client-side routing works on refresh
+        historyApiFallback: true,
       },
       plugins: [react()],
       define: {
@@ -18,7 +20,12 @@ export default defineConfig(({ mode }) => {
       resolve: {
         alias: {
           '@': path.resolve(__dirname, '.'),
+          'dom-to-pptx': path.resolve(__dirname, 'node_modules/dom-to-pptx/dist/dom-to-pptx.bundle.js')
         }
-      }
+      },
+      optimizeDeps: {
+        exclude: ['dom-to-pptx'],
+      },
     };
 });
+

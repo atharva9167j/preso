@@ -1,13 +1,20 @@
 // File: services/gemini.ts
 import { GoogleGenAI, Type } from "@google/genai";
-import { OutlineItem, Theme } from "../types";
+import { OutlineItem, Theme, Slide } from "../types";
+import { getApiKey, getEffectivePollinationsApiKey } from "./db";
 import {
   FLASH_PREVIEW_MODEL,
   FLASH_LITE_MODEL,
-  FLASH_OLD_MODEL,
-  POLLINATIONS_PUBLIC_API_KEY,
+  GEMMA_MODEL,
+  BATCH_SIZE,
 } from "../constants";
 import * as Prompts from "../prompts";
+import {
+  cleanEmptyTransparentTags,
+  replaceImagesWithPlaceholders,
+  restoreImagesFromMap,
+  applyPostGenerationTransforms
+} from "./imageUtils";
 
 const cleanJsonString = (text: string) => {
   let clean = text.trim();
@@ -19,43 +26,108 @@ const cleanJsonString = (text: string) => {
   return clean;
 };
 
+const normalizeBullets = (text: string) => {
+  if (!text) return text;
+  // If we see a bullet marker (• or - or *) that isn't at the start of a line, 
+  // and is preceded by some text (not just whitespace), we force a newline.
+  // This handles cases like: "Point 1 • Point 2" -> "Point 1\n• Point 2"
+  return text
+    .replace(/([^\n])\s*•/g, '$1\n•')
+    .replace(/([^\n])\s*-\s/g, '$1\n- ')
+    .replace(/([^\n])\s*\*\s/g, '$1\n* ');
+};
+
 export class GeminiService {
   private ai: GoogleGenAI;
 
   constructor() {
     (async () => {
-      const apiKey = process.env.GEMINI_API_KEY;
-      this.ai = new GoogleGenAI({ apiKey });
+      let apiKey = await getApiKey();
+      
+      if (!apiKey && process.env.GEMINI_API_KEY) {
+        try {
+          apiKey = atob(process.env.GEMINI_API_KEY);
+        } catch (e) {
+          console.error("Malformed fallback API key in environment");
+        }
+      }
+
+      this.ai = new GoogleGenAI({ apiKey: apiKey || "" });
     })();
   }
 
-  /**
-   * A private helper to wrap API calls with a retry mechanism.
-   * Retries up to `maxRetries` times with linear backoff.
-   * Aborts immediately on 429 (rate limit) errors.
-   */
+  // ... (private _withRetry function remains unchanged) ...
+  // Exponential backoff retry handler optimized for 503 / transient server errors
   private async _withRetry<T>(
     fn: () => Promise<T>,
-    maxRetries: number = 3
+    maxRetries: number = 2,
+    signal?: AbortSignal
   ): Promise<T> {
     let lastError: Error | undefined;
     for (let i = 0; i < maxRetries; i++) {
+      if (signal?.aborted) {
+        throw new DOMException("Generation aborted by user", "AbortError");
+      }
       try {
         return await fn();
       } catch (error: any) {
-        lastError = error;
-        if (
-          (error.message && error.message.includes("429")) ||
-          error.code == 429
-        ) {
-          console.error("Rate limit exceeded (429). Aborting retries.");
+        if (signal?.aborted || error?.name === "AbortError") {
           throw error;
         }
+        lastError = error;
+        const msg = (error.message || "").toLowerCase();
+        const code = error.code || error.status || error?.error?.code || error?.error?.status;
+
+        // Do not retry permanent quota exhaustion or rate limits (throw for immediate fallback)
+        if (
+          code === 429 ||
+          code === "RESOURCE_EXHAUSTED" ||
+          msg.includes("429") ||
+          msg.includes("quota") ||
+          msg.includes("resource_exhausted") ||
+          msg.includes("resource exhausted") ||
+          msg.includes("rate limit")
+        ) {
+          console.error("Rate limit / Quota exceeded (429/RESOURCE_EXHAUSTED). Aborting retries for fallback.");
+          throw error;
+        }
+
+        // Detect 503 / 500 / Model Overloaded / Service Unavailable
+        const isOverloadedOr503 =
+          code === 503 ||
+          code === 500 ||
+          code === "UNAVAILABLE" ||
+          msg.includes("503") ||
+          msg.includes("overloaded") ||
+          msg.includes("unavailable") ||
+          msg.includes("high demand");
+
+        // If on last attempt, re-throw immediately for fallback
+        if (i === maxRetries - 1) {
+          throw error;
+        }
+
+        // Exponential backoff with random jitter
+        const baseDelay = isOverloadedOr503 ? 1000 * Math.pow(2, i) : 800 * (i + 1);
+        const jitter = Math.floor(Math.random() * 300);
+        const delay = Math.min(baseDelay + jitter, 4000);
+
         console.warn(
-          `Attempt ${i + 1} of ${maxRetries} failed. Retrying in ${i + 1}s...`,
+          `Attempt ${i + 1} of ${maxRetries} failed (${isOverloadedOr503 ? "503 Model Overloaded" : error.message || "Unknown error"}). Retrying in ${(delay / 1000).toFixed(1)}s...`,
           error
         );
-        await new Promise((res) => setTimeout(res, 1000 * (i + 1)));
+
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(resolve, delay);
+          signal?.addEventListener(
+            "abort",
+            () => {
+              clearTimeout(timer);
+              reject(new DOMException("Generation aborted by user", "AbortError"));
+            },
+            { once: true }
+          );
+        });
       }
     }
     throw new Error(
@@ -66,10 +138,11 @@ export class GeminiService {
   // --- STAGE 1: RESEARCH & OUTLINE ---
 
   async createOutline(
-    mode: "prompt" | "text" | "document",
+    mode: "prompt" | "text" | "document" | "template" | "import",
     inputData: string,
-    noOfSlides: number = 10
-  ): Promise<{ outline: OutlineItem[]; notes: string }> {
+    noOfSlides: number = 10,
+    modelOverride?: string
+  ): Promise<{ outline: OutlineItem[] }> {
     // UPDATED: Split System Instruction vs User Content
     const userPrompt = Prompts.getOutlineUserPrompt(
       mode,
@@ -77,9 +150,7 @@ export class GeminiService {
       noOfSlides
     );
 
-    // We add the JSON structure here just to reinforce it in the user prompt end,
-    // or keep it in system prompt. Based on experience, redundancy for formatting in user prompt helps.
-    const finalUserContent = `${userPrompt}\n${Prompts.OUTLINE_JSON_STRUCTURE}`;
+    const finalUserContent = userPrompt.trim();
 
     let contents: any = [{ text: finalUserContent }];
 
@@ -95,7 +166,7 @@ export class GeminiService {
     try {
       const response = await this._withRetry(() =>
         this.ai.models.generateContent({
-          model: FLASH_LITE_MODEL,
+          model: modelOverride ?? FLASH_PREVIEW_MODEL,
           contents: contents,
           config: {
             systemInstruction: Prompts.OUTLINE_SYSTEM_INSTRUCTION, // Moved heavy Prompt here
@@ -110,17 +181,14 @@ export class GeminiService {
                     properties: {
                       id: { type: Type.STRING },
                       title: { type: Type.STRING },
-                      points: {
-                        type: Type.ARRAY,
-                        items: { type: Type.STRING },
-                      },
+                      content: { type: Type.STRING },
+                      notes: { type: Type.STRING },
                     },
-                    required: ["title", "points"],
+                    required: ["title", "content", "notes"],
                   },
                 },
-                notes: { type: Type.STRING },
               },
-              required: ["outline", "notes"],
+              required: ["outline"],
             },
           },
         })
@@ -131,13 +199,13 @@ export class GeminiService {
       if (!data.outline) {
         throw new Error("AI returned an invalid outline structure.");
       }
-      console.log("Notes: ",data?.notes)
       return {
         outline: data.outline.map((item: any, i: number) => ({
           ...item,
           id: item.id || `slide-${i}`,
+          content: normalizeBullets(item.content),
+          notes: normalizeBullets(item.notes)
         })),
-        notes: data?.notes || "",
       };
     } catch (error) {
       console.error("Failed to create outline:", error);
@@ -151,7 +219,7 @@ export class GeminiService {
   async refineOutline(
     currentOutline: OutlineItem[],
     instruction: string
-  ): Promise<{ outline: OutlineItem[]; notes: string }> {
+  ): Promise<{ outline: OutlineItem[] }> {
     const prompt = Prompts.getRefineOutlinePrompt(currentOutline, instruction);
 
     try {
@@ -172,12 +240,10 @@ export class GeminiService {
                     properties: {
                       id: { type: Type.STRING },
                       title: { type: Type.STRING },
-                      points: {
-                        type: Type.ARRAY,
-                        items: { type: Type.STRING },
-                      },
+                      content: { type: Type.STRING },
+                      notes: { type: Type.STRING },
                     },
-                    required: ["title", "points"],
+                    required: ["title", "content", "notes"],
                   },
                 },
               },
@@ -190,7 +256,13 @@ export class GeminiService {
       if (!data.outline) {
         throw new Error("AI returned an invalid outline structure.");
       }
-      return data.outline;
+      return { 
+        outline: data.outline.map((item: any) => ({
+          ...item,
+          content: normalizeBullets(item.content),
+          notes: normalizeBullets(item.notes)
+        })) 
+      };
     } catch (error) {
       console.error("Failed to refine outline:", error);
       throw new Error(error);
@@ -222,7 +294,6 @@ export class GeminiService {
                   type: Type.ARRAY,
                   items: { type: Type.STRING },
                 },
-                html: { type: Type.STRING },
               },
               required: ["name", "prompt", "colors"],
             },
@@ -239,12 +310,11 @@ export class GeminiService {
 
       // Construct a Theme object compatible with your app
       return {
-        id: "auto-theme",
+        id: `ai-${Date.now()}`,
         name: data.name,
         colors: data.colors,
         prompt: data.prompt, // This description will guide the generation later
         description: "AI Generated Custom Theme",
-        html: data.html,
       };
     } catch (error) {
       console.error("Failed to generate auto theme:", error);
@@ -259,27 +329,97 @@ export class GeminiService {
     }
   }
 
-  // (generateColorPalettes remains unchanged)
-  async generateColorPalettes(prompt: string): Promise<string[][]> {
-    const aiPrompt = Prompts.getColorPalettePrompt(prompt);
+  async generateTemplateTheme(
+    title: string,
+    outline: OutlineItem[],
+    images: string[]
+  ): Promise<Theme> {
+    const prompt = Prompts.getTemplateThemeUserPrompt(title, outline);
+
+    const contents: any[] = [{ text: prompt }];
+
+    for (const dataUrl of images) {
+      try {
+        const parts = dataUrl.split(",");
+        if (parts.length < 2) continue;
+        const mimeType = parts[0].match(/:(.*?);/)?.[1] || "image/png";
+        const data = parts[1];
+        contents.push({
+          inlineData: {
+            mimeType: mimeType,
+            data: data,
+          },
+        });
+      } catch (e) {
+        console.error("Failed to process image for theme generation:", e);
+      }
+    }
+
     try {
       const response = await this._withRetry(() =>
         this.ai.models.generateContent({
           model: FLASH_LITE_MODEL,
-          contents: aiPrompt,
+          contents: contents,
           config: {
+            systemInstruction: Prompts.TEMPLATE_THEME_SYSTEM_INSTRUCTION,
             responseMimeType: "application/json",
             responseSchema: {
               type: Type.OBJECT,
               properties: {
-                palettes: {
+                name: { type: Type.STRING },
+                prompt: { type: Type.STRING },
+                colors: {
                   type: Type.ARRAY,
-                  items: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  items: { type: Type.STRING },
                 },
               },
-              required: ["palettes"],
+              required: ["name", "prompt", "colors"],
             },
           },
+        })
+      );
+
+      const text = response.text || "{}";
+      const data = JSON.parse(cleanJsonString(text));
+
+      if (!data.name || !data.colors) {
+        throw new Error("Invalid theme generated from template.");
+      }
+
+      return {
+        id: `ai-template-${Date.now()}`,
+        name: data.name,
+        colors: data.colors,
+        prompt: data.prompt,
+        description: "AI Generated Template Theme",
+      };
+    } catch (error) {
+      console.error("Failed to generate template theme:", error);
+      return this.generateAutoTheme(title, outline);
+    }
+  }
+
+  // (generateColorPalettes remains unchanged)
+  async generateColorPalettes(prompt: string, theme: Theme): Promise<string[][]> {
+    const aiPrompt = Prompts.getColorPalettePrompt(prompt, theme);
+    try {
+      const response = await this._withRetry(() =>
+        this.ai.models.generateContent({
+          model: GEMMA_MODEL,
+          contents: aiPrompt,
+          // config: {
+          //   responseMimeType: "application/json",
+          //   responseSchema: {
+          //     type: Type.OBJECT,
+          //     properties: {
+          //       palettes: {
+          //         type: Type.ARRAY,
+          //         items: { type: Type.ARRAY, items: { type: Type.STRING } },
+          //       },
+          //     },
+          //     required: ["palettes"],
+          //   },
+          // },
         })
       );
       const text = response.text || "{}";
@@ -299,19 +439,19 @@ export class GeminiService {
   async *generatePresentationStream(
     title: string,
     outline: OutlineItem[],
-    notes: string,
     theme: Theme,
     mode: "concise" | "balanced" | "theory",
-    customizationPrompt: string
-  ): AsyncGenerator<{ text: string; isComplete: boolean }> {
-    // 1. Initialize the Chat Session
-    // We pass the System Instruction and Schema here so it applies to EVERY interaction in the chat.
+    customizationPrompt: string,
+    modelOverride?: string,
+    startBatchIndex: number = 0,
+    signal?: AbortSignal
+  ): AsyncGenerator<{ text: string; isComplete: boolean; imageMap?: Map<string, string> }> {
     const chat = this.ai.chats.create({
-      model: FLASH_PREVIEW_MODEL,
+      model: modelOverride ?? FLASH_PREVIEW_MODEL,
       config: {
         systemInstruction: Prompts.PRESENTATION_SYSTEM_INSTRUCTION,
         responseMimeType: "application/json",
-        temperature: 0.87,
+        temperature: 0.75,
         topP: 0.9,
         responseSchema: {
           type: Type.OBJECT,
@@ -333,207 +473,300 @@ export class GeminiService {
       },
     });
 
-    const BATCH_SIZE = 4;
-
-    // 2. Format the Full Outline for Context (so the model understands the full narrative)
     const formattedFullOutline = outline
       .map(
-        (s, i) => `Slide ${i + 1}: ${s.title} (Focus: ${s.points.join(", ")})`
+        (s, i) => `Slide ${i + 1}: ${s.title}\nContent: ${s.content}\nNotes: ${s.notes}`
       )
-      .join("\n");
+      .join("\n\n");
 
-    // 3. Iterate through the outline in chunks
-    for (let i = 0; i < outline.length; i += BATCH_SIZE) {
+    for (let i = startBatchIndex; i < outline.length; i += BATCH_SIZE) {
+      if (signal?.aborted) {
+        throw new DOMException("Generation aborted by user", "AbortError");
+      }
       const startSlide = i + 1;
       const endSlide = Math.min(i + BATCH_SIZE, outline.length);
-
-      // Calculate if this is the final batch in the loop
       const isLastBatch = endSlide >= outline.length;
-
-      // Select only the outline items for this specific batch
       const batchOutlineItems = outline.slice(i, i + BATCH_SIZE);
       const batchOutlineText = batchOutlineItems
-        .map((s, idx) => `Slide ${i + idx + 1}: ${s.title}`)
-        .join("\n");
+        .map(
+          (s, idx) =>
+            `Slide ${i + idx + 1}: ${s.title}\nContent: ${s.content}\nNotes: ${s.notes}`
+        )
+        .join("\n\n");
 
       let message = "";
 
-      // 4. Construct the Prompt
-      if (i === 0) {
-        // FIRST REQUEST: Send context + First Batch
+      if (i === startBatchIndex) {
         message = `
-          ${Prompts.getPresentationUserPrompt(
-            title,
-            theme,
-            mode,
-            customizationPrompt,
-            formattedFullOutline,
-            notes
-          )}
-          
-          <CURRENT_TASK>
-            Generate **Slides ${startSlide} to ${endSlide}**.
-            Refer to the specific points for these slides in the outline above.
-            Ensure the design establishes the visual identity for the deck.
-          </CURRENT_TASK>
+${Prompts.getPresentationUserPrompt(
+  title,
+  theme,
+  mode,
+  customizationPrompt,
+  formattedFullOutline
+)}
+
+CURRENT TASK: Generate Slides ${startSlide} to ${endSlide}.
         `;
       } else {
-        // SUBSEQUENT REQUESTS: "Continue" logic
         message = `
-          Great. Now generate **Slides ${startSlide} to ${endSlide}**.
-          
-          <BATCH_CONTEXT>
-             Current Batch Outline:
-             ${batchOutlineText}
-          </BATCH_CONTEXT>
+Generate Slides ${startSlide} to ${endSlide}:
 
-          <CONSTRAINT>
-            Maintain strict visual consistency with the previous slides (colors, fonts, layout style).
-            Return valid JSON for these specific slides.
-          </CONSTRAINT>
+${batchOutlineText}
+
+Maintain consistent visual style, theme colors, and layout rhythm with the previous slides.
         `;
       }
 
-      // 5. Send Message Stream
       try {
-        const responseStream = await this._withRetry(() =>
-          chat.sendMessageStream({
-            message: message,
-            // Config is inherited from chat creation, but we can override if needed
-          })
+        const responseStream = await this._withRetry(
+          () =>
+            chat.sendMessageStream({
+              message: message,
+            }),
+          2,
+          signal
         );
 
-        // 6. Yield the chunks to the frontend
         for await (const chunk of responseStream) {
+          if (signal?.aborted) {
+            throw new DOMException("Generation aborted by user", "AbortError");
+          }
           if (chunk.text) {
-            // NOTE: The frontend receives multiple JSON objects (one per batch).
             yield { 
               text: chunk.text, 
-              isComplete: isLastBatch 
+              isComplete: isLastBatch,
             };
           }
         }
-      } catch (error) {
+      } catch (error: any) {
+        if (signal?.aborted || error?.name === "AbortError") {
+          throw error;
+        }
         console.error(
           `Error generating batch ${startSlide}-${endSlide}:`,
-          error
+          error,
+          message
         );
-        // Optional: Decide if you want to throw or continue.
-        // Throwing is usually safer so the user knows it failed.
         throw error;
       }
     }
   }
 
-  // --- TOKENIZATION HELPERS ---
+  async *generateTemplatePresentationStream(
+    title: string,
+    outline: OutlineItem[],
+    theme: Theme,
+    mode: "concise" | "balanced" | "theory",
+    customizationPrompt: string,
+    modelOverride: string | undefined,
+    templateHtmlSlides: string[],
+    startBatchIndex: number = 0,
+    signal?: AbortSignal
+  ): AsyncGenerator<{ text: string; isComplete: boolean; imageMap?: Map<string, string> }> {
+    const chat = this.ai.chats.create({
+      model: modelOverride ?? FLASH_PREVIEW_MODEL,
+      config: {
+        systemInstruction: Prompts.TEMPLATE_SYSTEM_INSTRUCTION,
+        responseMimeType: "application/json",
+        temperature: 0.75,
+        topP: 0.9,
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            slides: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  title: { type: Type.STRING },
+                  content: { type: Type.STRING },
+                },
+                required: ["title", "content"],
+              },
+            },
+          },
+          required: ["slides"],
+        },
+      },
+    });
 
-  private replaceImagesWithPlaceholders(html: string): {
-    cleanedHtml: string;
-    imageMap: Map<string, string>;
-  } {
-    const imageMap = new Map<string, string>();
-    let imgCounter = 0;
+    let tokenizedTemplates = templateHtmlSlides;
+    const globalImageMap = new Map<string, string>();
 
-    const cleanedHtml = html.replace(
-      /<img[^>]+src=["']([^"']+)["'][^>]*>/gi,
-      (match, src: string) => {
-        if (!src.startsWith("https")) {
-          const placeholder = `https://placeholder.img/id-${imgCounter++}`;
-          imageMap.set(placeholder, src);
-          return match.replace(src, placeholder);
-        } else {
-          return match;
-        }
-      }
-    );
-
-    return { cleanedHtml, imageMap };
-  }
-
-  private restoreImages(html: string, imageMap: Map<string, string>): string {
-    function transformPollinationsURLs(input: string) {
-      const urlRegex =
-        /https?:\/\/gen\.pollinations\.ai\/image\/([^\\"\s>]+)/gi;
-      return input.replaceAll(urlRegex, (full, raw) => {
-        let desc = raw.replace(/_/g, " ");
-        desc = decodeURIComponent(desc);
-        const encoded = encodeURIComponent(desc);
-        return `https://gen.pollinations.ai/image/${encoded}?model=flux&key=${POLLINATIONS_PUBLIC_API_KEY}`;
+    if (templateHtmlSlides && templateHtmlSlides.length > 0) {
+      tokenizedTemplates = templateHtmlSlides.map((html) => {
+        const cleaned = cleanEmptyTransparentTags(html);
+        const { cleanedHtml, imageMap } = replaceImagesWithPlaceholders(cleaned, "template");
+        
+        // Merge this slide's images into the global map
+        imageMap.forEach((src, placeholder) => globalImageMap.set(placeholder, src));
+        
+        return cleanedHtml;
       });
     }
 
-    function convertQuickChartTags(htmlString) {
-      const quickchartTagRegex = /<quickchart([\s\S]+?)>/g;
-      return htmlString.replace(
-        quickchartTagRegex,
-        (match, attributesString) => {
-          const cleanedAttributesString = attributesString
-            .replace(/\\"/g, '"')
-            .replace(/\\'/g, "'");
-          const attributeRegex = /([\w-]+)\s*=\s*(["'])([\s\S]*?)\2/g;
-          const attributes: Record<string, string> = {};
-          let attrMatch;
-          while (
-            (attrMatch = attributeRegex.exec(cleanedAttributesString)) !== null
-          ) {
-            attributes[attrMatch[1]] = attrMatch[3];
+    const formattedFullOutline = outline
+      .map(
+        (s, i) => `Slide ${i + 1}: ${s.title}\nContent: ${s.content}\nNotes: ${s.notes}`
+      )
+      .join("\n\n");
+
+    for (let i = startBatchIndex; i < outline.length; i += BATCH_SIZE) {
+      if (signal?.aborted) {
+        throw new DOMException("Generation aborted by user", "AbortError");
+      }
+      const startSlide = i + 1;
+      const endSlide = Math.min(i + BATCH_SIZE, outline.length);
+      const isLastBatch = endSlide >= outline.length;
+      const batchOutlineItems = outline.slice(i, i + BATCH_SIZE);
+      const batchOutlineText = batchOutlineItems
+        .map(
+          (s, idx) =>
+            `Slide ${i + idx + 1}: ${s.title}\nContent: ${s.content}\nNotes: ${s.notes}`
+        )
+        .join("\n\n");
+
+      let message = "";
+
+      if (i === startBatchIndex) {
+        message = `
+${Prompts.getTemplatePresentationUserPrompt(
+  title,
+  theme,
+  mode,
+  customizationPrompt,
+  formattedFullOutline,
+  tokenizedTemplates.slice(startSlide - 1, endSlide)
+)}
+
+CURRENT TASK: Generate Slides ${startSlide} to ${endSlide}.
+        `;
+      } else {
+        message = `
+Generate Slides ${startSlide} to ${endSlide}:
+
+${batchOutlineText}
+
+Template Slides:
+${tokenizedTemplates
+  .slice(startSlide - 1, endSlide)
+  .map((html, idx) => `--- TEMPLATE SLIDE ${startSlide + idx} ---\n${html}`)
+  .join("\n\n")}
+
+Retain the outer template structure and background images, replacing content with the outline. Maintain consistent visual styling.
+        `;
+      }
+
+      try {
+        const responseStream = await this._withRetry(
+          () =>
+            chat.sendMessageStream({
+              message: message,
+            }),
+          2,
+          signal
+        );
+
+        for await (const chunk of responseStream) {
+          if (signal?.aborted) {
+            throw new DOMException("Generation aborted by user", "AbortError");
           }
-          if (!attributes.config) {
-            console.error(
-              "QuickChart tag found without a parsable 'config' attribute. Original tag:",
-              match
-            );
-            return match;
+          if (chunk.text) {
+            yield { 
+              text: chunk.text, 
+              isComplete: isLastBatch,
+              imageMap: globalImageMap,
+            };
           }
-          const encodedConfig = encodeURIComponent(
-            attributes.config.replaceAll("'", '"')
-          );
-          const chartUrl = `https://quickchart.io/chart?c=${encodedConfig}`;
-          let imgTag = `<img src=${chartUrl}`;
-          for (const key in attributes) {
-            if (key !== "config") {
-              imgTag += ` ${key}=${attributes[key]}`;
-            }
-          }
-          imgTag += ">";
-          return imgTag;
         }
-      );
+      } catch (error: any) {
+        if (signal?.aborted || error?.name === "AbortError") {
+          throw error;
+        }
+        console.error(
+          `Error generating batch ${startSlide}-${endSlide}:`,
+          error,
+          message
+        );
+        throw error;
+      }
     }
-
-    let restoredHtml = convertQuickChartTags(transformPollinationsURLs(html));
-
-    for (const [placeholder, originalSrc] of imageMap.entries()) {
-      const escapedPlaceholder = placeholder.replace(
-        /[.*+?^${}()|[\]\\]/g,
-        "\\$&"
-      );
-      const regex = new RegExp(escapedPlaceholder, "g");
-      restoredHtml = restoredHtml.replace(regex, originalSrc);
-    }
-
-    return restoredHtml;
   }
+
+  async generateSingleSlide(
+    description: string,
+    theme: Theme,
+    deckTitle: string,
+    modelOverride?: string
+  ): Promise<{ title: string; content: string }> {
+    const prompt = Prompts.getSingleSlideUserPrompt(description, theme, deckTitle);
+    try {
+      const response = await this._withRetry(() =>
+        this.ai.models.generateContent({
+          model: modelOverride ?? FLASH_PREVIEW_MODEL,
+          contents: prompt,
+          config: {
+            systemInstruction: Prompts.PRESENTATION_SYSTEM_INSTRUCTION,
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                slides: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      content: { type: Type.STRING },
+                    },
+                    required: ["title", "content"],
+                  },
+                },
+              },
+              required: ["slides"],
+            },
+          },
+        })
+      );
+
+      const text = response.text || "{}";
+      const data = JSON.parse(cleanJsonString(text));
+      const slide = data.slides[0];
+      const pollinationsKey = await getEffectivePollinationsApiKey();
+      return {
+        ...slide,
+        content: applyPostGenerationTransforms(slide.content, pollinationsKey)
+      };
+    } catch (error) {
+      console.error("Failed to generate single slide:", error);
+      throw error;
+    }
+  }
+
+  // --- TOKENIZATION HELPERS ---
 
   async editContent(
     currentContent: string,
     instruction: string,
-    context: "slide" | "element" = "slide"
+    theme: Theme,
+    context: "slide" | "element" = "slide",
+    modelOverride?: string
   ): Promise<string> {
     // 1. Tokenize Images
-    const { cleanedHtml, imageMap } =
-      this.replaceImagesWithPlaceholders(currentContent);
+    const { cleanedHtml, imageMap } = replaceImagesWithPlaceholders(currentContent, "edit");
 
     const prompt = Prompts.getEditContentPrompt(
       cleanedHtml,
       instruction,
-      context
+      context,
+      theme
     );
 
     try {
       const response = await this._withRetry(() =>
         this.ai.models.generateContent({
-          model: FLASH_PREVIEW_MODEL,
+          model: modelOverride ?? FLASH_PREVIEW_MODEL,
           contents: prompt,
           config: {
             responseMimeType: "application/json",
@@ -548,8 +781,9 @@ export class GeminiService {
       const text = response.text || `{ "html": "" }`;
       const data = JSON.parse(cleanJsonString(text));
       let newHtml = data.html || currentContent;
-      // 2. Detokenize
-      newHtml = this.restoreImages(newHtml, imageMap);
+      // 2. Detokenize & Apply Transforms
+      const pollinationsKey = await getEffectivePollinationsApiKey();
+      newHtml = applyPostGenerationTransforms(newHtml, pollinationsKey, imageMap);
       return newHtml;
     } catch (error) {
       console.error("Failed to edit content:", error);
@@ -558,30 +792,26 @@ export class GeminiService {
   }
 
   async restyleDeck(
-    slides: { id: string; title: string; content: string }[],
+    slides: Slide[],
     oldTheme: Theme,
-    newTheme: Theme
-  ): Promise<{ id: string; title: string; content: string }[]> {
-    // 1. Tokenize Images globally across ALL slides
-    // We do this once upfront so IDs remain unique across the whole deck
+    newTheme: Theme,
+    modelOverride?: string
+  ): Promise<Slide[]> {
     const globalImageMap = new Map<string, string>();
-    let globalImgCounter = 0;
 
     const slidesWithPlaceholders = slides.map((slide) => {
-      const cleaned = slide.content.replace(
-        /<img[^>]+src=["']([^"']+)["'][^>]*>/gi,
-        (match, src) => {
-          const placeholder = `https://placeholder.img/global-id-${globalImgCounter++}`;
-          globalImageMap.set(placeholder, src);
-          return match.replace(src, placeholder);
-        }
-      );
-      return { ...slide, content: cleaned };
+      const cleaned = cleanEmptyTransparentTags(slide.content);
+      const { cleanedHtml, imageMap } = replaceImagesWithPlaceholders(cleaned, "global");
+      
+      // Merge into global map
+      imageMap.forEach((src, placeholder) => globalImageMap.set(placeholder, src));
+
+      return { ...slide, content: cleanedHtml };
     });
 
     // 2. Initialize Chat Session for Restyling
     const chat = this.ai.chats.create({
-      model: FLASH_PREVIEW_MODEL,
+      model: modelOverride ?? FLASH_PREVIEW_MODEL,
       config: {
         systemInstruction: Prompts.RESTYLE_SYSTEM_INSTRUCTION,
         responseMimeType: "application/json",
@@ -605,7 +835,6 @@ export class GeminiService {
       },
     });
 
-    const BATCH_SIZE = 4;
     const restyledSlidesAccumulator: { title: string; content: string }[] = [];
 
     // 3. Process in Batches
@@ -616,7 +845,7 @@ export class GeminiService {
       if (i === 0) {
         message = Prompts.getRestyleFirstBatchPrompt(newTheme, oldTheme, batch);
       } else {
-        message = Prompts.getRestyleNextBatchPrompt(batch);
+        message = Prompts.getRestyleNextBatchPrompt(batch, newTheme);
       }
 
       try {
@@ -646,20 +875,22 @@ export class GeminiService {
 
     // 4. Detokenize (Restore Images) & Merge
     // We assume the AI returned slides in the same order as input (1-to-1 mapping).
+    const pollinationsKey = await getEffectivePollinationsApiKey();
     const finalSlides = slides.map((originalSlide, i) => {
       const restyledSlide = restyledSlidesAccumulator[i];
 
       if (!restyledSlide) return originalSlide; // Should not happen if fallback logic works
 
-      // Restore images using the Global Map
-      const contentWithRestoredImages = this.restoreImages(
+      // Restore images & Apply Transforms
+      const contentWithRestoredImages = applyPostGenerationTransforms(
         restyledSlide.content,
+        pollinationsKey,
         globalImageMap
       );
 
       return {
         ...originalSlide,
-        title: restyledSlide.title, // Use AI's title (it might have fixed typography/case)
+        title: restyledSlide.title, 
         content: contentWithRestoredImages,
       };
     });
@@ -675,16 +906,16 @@ export class GeminiService {
     try {
       const response = await this._withRetry(() =>
         this.ai.models.generateContent({
-          model: FLASH_OLD_MODEL,
+          model: GEMMA_MODEL,
           contents: prompt,
-          config: {
-            responseMimeType: "application/json",
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: { text: { type: Type.STRING } },
-              required: ["text"],
-            },
-          },
+          // config: {
+          //   responseMimeType: "application/json",
+          //   responseSchema: {
+          //     type: Type.OBJECT,
+          //     properties: { text: { type: Type.STRING } },
+          //     required: ["text"],
+          //   },
+          // },
         })
       );
       const responseText = response.text || `{ "text": "" }`;
@@ -693,6 +924,60 @@ export class GeminiService {
     } catch (error) {
       console.error("Failed to refine text:", error);
       throw new Error(error);
+    }
+  }
+  async applyAnimationsToSlides(
+    slides: { title: string; content: string }[],
+    mode: 'animations' | 'transitions' | 'both' | 'none',
+    themeName: string,
+    modelOverride?: string
+  ): Promise<{ title: string; content: string }[]> {
+    if (!slides.length || mode === 'none') return slides;
+
+    const userPrompt = Prompts.getAnimationAgentUserPrompt(slides, mode, themeName);
+
+    try {
+      const response = await this._withRetry(() =>
+        this.ai.models.generateContent({
+          model: modelOverride ?? FLASH_LITE_MODEL,
+          contents: userPrompt,
+          config: {
+            systemInstruction: Prompts.ANIMATION_AGENT_SYSTEM_INSTRUCTION,
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                slides: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      content: { type: Type.STRING },
+                    },
+                    required: ['title', 'content'],
+                  },
+                },
+              },
+              required: ['slides'],
+            },
+          },
+        })
+      );
+
+      const text = response.text || '{}';
+      const data = JSON.parse(cleanJsonString(text));
+
+      if (!data.slides || !Array.isArray(data.slides) || data.slides.length !== slides.length) {
+        console.warn('Animation agent returned unexpected structure — using original slides.');
+        return slides;
+      }
+
+      return data.slides;
+    } catch (error) {
+      // Graceful degradation: return original slides without animations
+      console.error('Animation agent failed — continuing without animations:', error);
+      return slides;
     }
   }
 }

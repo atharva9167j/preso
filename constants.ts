@@ -28,16 +28,79 @@ export const FONTS = [
   { name: 'Dancing Script', value: 'Dancing Script, cursive' },
 ];
 
+export const GOOGLE_FONTS_URL = "https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Cormorant+Garamond:wght@400;500;600;700&family=Dancing+Script:wght@400;700&family=Fjalla+One&family=Indie+Flower&family=Inconsolata:wght@400;700&family=Inter:wght@400;500;600;700&family=Josefin+Sans:wght@400;600;700&family=Lato:wght@400;700&family=Lora:wght@400;600;700&family=Merriweather:wght@400;700&family=Montserrat:wght@400;500;600;700&family=Noto+Sans:wght@400;700&family=Open+Sans:wght@400;600;700&family=Oswald:wght@400;600&family=Outfit:wght@400;500;600;700&family=Pacifico&family=Playfair+Display:wght@400;600;700&family=Poppins:wght@400;500;600;700&family=PT+Sans:wght@400;700&family=Quicksand:wght@400;600;700&family=Raleway:wght@400;600;700&family=Roboto:wght@400;500;700&family=Shadows+Into+Light&family=Source+Sans+3:wght@400;600;700&family=Ubuntu:wght@400;500;700&display=swap";
+
 export const DB_NAME = 'PresoDB';
-export const DB_VERSION = 1;
+export const DB_VERSION = 3;
 export const STORE_DECKS = 'decks';
 export const STORE_SETTINGS = 'settings';
 export const STORE_ASSETS = 'assets';
+export const STORE_THEMES = 'themes';
 
 export const STANDARD_MODEL = 'gemini-3-pro-preview';
-export const FLASH_PREVIEW_MODEL = 'gemini-flash-latest';
-export const FLASH_LITE_MODEL = 'gemini-flash-lite-latest';
-export const FLASH_OLD_MODEL = 'gemini-flash-lite-latest';
+export const FLASH_PREVIEW_MODEL = 'gemini-flash-latest'; // points to 3.8-flash
+
+export const FALLBACK_MODELS = [
+  'gemini-3.7-flash',
+  'gemini-3.6-flash',
+  'gemini-flash-lite-latest', // points to 3.1-flash-lite
+];
+
+// Backwards-compatible aliases
+export const FALLBACK_MODEL_I = FALLBACK_MODELS[0];
+export const FALLBACK_MODEL_II = FALLBACK_MODELS[1];
+export const FALLBACK_MODEL_III = FALLBACK_MODELS[2];
+
+/**
+ * Given the current model, returns the next fallback in FALLBACK_MODELS array,
+ * or undefined if the chain is exhausted.
+ */
+export const getNextFallbackModel = (currentModel?: string): string | undefined => {
+  if (!currentModel || currentModel === FLASH_PREVIEW_MODEL) {
+    return FALLBACK_MODELS[0];
+  }
+  const currentIndex = FALLBACK_MODELS.indexOf(currentModel);
+  if (currentIndex >= 0 && currentIndex < FALLBACK_MODELS.length - 1) {
+    return FALLBACK_MODELS[currentIndex + 1];
+  }
+  return undefined;
+};
+
+/**
+ * Helper to check if a model is a lite model (e.g., gemini-flash-lite-latest).
+ */
+export const isLiteModel = (modelName?: string): boolean => {
+  if (!modelName) return false;
+  return modelName.toLowerCase().includes("lite");
+};
+
+/**
+ * Helper to identify if an error is capacity (503/overloaded) or quota (429/rate limited)
+ * that should trigger fallback model escalation.
+ */
+export const isCapacityOrQuotaError = (error: any): boolean => {
+  const msg = (error?.message || (typeof error === "string" ? error : "")).toLowerCase();
+  const code = error?.status || error?.code || error?.error?.code || error?.error?.status;
+  return (
+    code === 429 ||
+    code === 503 ||
+    code === "RESOURCE_EXHAUSTED" ||
+    code === "UNAVAILABLE" ||
+    msg.includes("503") ||
+    msg.includes("429") ||
+    msg.includes("resource_exhausted") ||
+    msg.includes("resource exhausted") ||
+    msg.includes("quota") ||
+    msg.includes("rate limit") ||
+    msg.includes("overloaded") ||
+    msg.includes("high demand") ||
+    msg.includes("unavailable")
+  );
+};
+
+export const FLASH_LITE_MODEL = 'gemini-flash-lite-latest'; // points to 3.1-flash-lite
+export const GEMMA_MODEL = 'gemma-4-31b-it';
+export const BATCH_SIZE = 4;
 
 export const POLLINATIONS_PUBLIC_API_KEY = process.env.POLLINATIONS_PUBLIC_API_KEY;
 
